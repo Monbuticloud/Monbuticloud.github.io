@@ -369,3 +369,32 @@ fn parse_fen_rejects_malformed_input() {
     // Valid minimal position still parses
     assert!(parse_fen("k7/8/8/8/8/8/8/K7 w - - 0 1").is_ok());
 }
+
+
+#[test]
+fn stale_ep_square_does_not_turn_a_push_into_a_capture() {
+    // A stale e3 ep square must not make the straight push e2-e3 remove the
+    // black pawn on e4. Release builds hid the corruption as a debug_assert,
+    // so assert the board state directly.
+    let mut board = board_fen("4k3/8/8/8/4p3/8/4P3/4K3 w - e3 0 1");
+    let before = board.board;
+    let mv = uci_move(&board, "e2e3");
+    let undo = make_move(&mut board, mv);
+
+    assert_eq!(board.board[Square::E3.index()], Piece::WPawn);
+    assert_eq!(board.board[Square::E4.index()], Piece::BPawn);
+
+    unmake_move(&mut board, mv, undo);
+    assert_eq!(board.board, before);
+
+    // The reported repro: a stale e3 square with no pawn on the adjacent
+    // rank used to flip e2 from WPawn to BPawn on unmake.
+    let mut reported = board_fen("4k3/8/8/8/8/8/4P3/4K3 w - e3 0 1");
+    let before_reported = reported.board;
+    let push = uci_move(&reported, "e2e3");
+    let push_undo = make_move(&mut reported, push);
+    assert_eq!(reported.board[Square::E3.index()], Piece::WPawn);
+    unmake_move(&mut reported, push, push_undo);
+    assert_eq!(reported.board, before_reported);
+
+}

@@ -107,7 +107,7 @@ Monorepo for Monbuticloud's personal portfolio site and projects.
 | `frontend/` | Frontend | Pages, CSS, ES modules, assets, Tailwind/PostCSS/stylelint/HTMLHint/Playwright |
 | `github-pages/` | CI/CD | The Pages placeholder and its deploy workflow |
 | `docs/` | Docs | Auth protocol spec, design specs, implementation plans, debugging runbooks |
-| `.github/workflows/` | CI/CD | CSS lint, frontend verification (HTMLHint + Playwright), Pages deploy |
+| `.github/workflows/` | CI/CD | CSS lint, frontend verification (HTMLHint + Playwright), Rust checks, Pages deploy |
 
 ## Local Contracts
 
@@ -135,6 +135,7 @@ Monorepo for Monbuticloud's personal portfolio site and projects.
 
 ## Verification
 
+CI runs the Rust checks below in `.github/workflows/rust-checks.yml`.
 - `cargo check --all-targets` — type checks the Rust app (run in `backend/app/`)
 - `cargo test` — runs Rust tests
 - `cargo clippy` — lints

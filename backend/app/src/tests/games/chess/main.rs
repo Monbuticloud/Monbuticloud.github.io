@@ -369,3 +369,22 @@ fn parse_fen_rejects_malformed_input() {
     // Valid minimal position still parses
     assert!(parse_fen("k7/8/8/8/8/8/8/K7 w - - 0 1").is_ok());
 }
+
+
+#[test]
+fn attack_detection_does_not_wrap_around_board_files() {
+    // Raw index offsets used to cross the h→a boundary, so a pawn on a2
+    // "attacked" h4, a rook on h5 "attacked" a4, and a king on a3 "attacked"
+    // h4. Move generation had a file-wrap guard; attack detection did not.
+    let pawn = board_fen("7k/8/8/8/8/8/P7/7K w - - 0 1");
+    assert!(!is_square_attacked(&pawn, Square::H4, Color::White));
+    assert!(is_square_attacked(&pawn, Square::B3, Color::White));
+
+    let rook = board_fen("k7/8/8/7R/8/8/8/7K w - - 0 1");
+    assert!(!is_square_attacked(&rook, Square::A4, Color::White));
+    assert!(is_square_attacked(&rook, Square::H4, Color::White));
+
+    let king = board_fen("7k/8/8/8/8/K7/8/8 w - - 0 1");
+    assert!(!is_square_attacked(&king, Square::H4, Color::White));
+    assert!(is_square_attacked(&king, Square::B4, Color::White));
+}

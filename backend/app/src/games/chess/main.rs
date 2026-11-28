@@ -927,115 +927,84 @@ fn generate_pseudo_legal_moves(board: &Board) -> MoveList {
 // Attack detection (for legality and check)
 // -----------------------------------------------------------------------------
 
+/// Square reached from `square` by a file/rank step, if it stays on the board.
+/// Raw index arithmetic wraps h1 → a2 on +1, which is exactly what attack
+/// detection must not do.
+fn attack_step(square: Square, file_delta: i8, rank_delta: i8) -> Option<Square> {
+    let file = square.file() as i8 + file_delta;
+    let rank = square.rank() as i8 + rank_delta;
+    if !(0..8).contains(&file) || !(0..8).contains(&rank) {
+        return None;
+    }
+    Some(Square::from_index((rank * 8 + file) as u8))
+}
+
 fn is_square_attacked(board: &Board, square: Square, by_color: Color) -> bool {
-
     let attacker_sign = by_color.sign();
+    let pawn = if by_color == Color::White { Piece::WPawn } else { Piece::BPawn };
+    let knight = if by_color == Color::White { Piece::WKnight } else { Piece::BKnight };
+    let king = if by_color == Color::White { Piece::WKing } else { Piece::BKing };
 
-    // Pawn attacks
-    let pawn_attack_offsets = if by_color == Color::White { [7, 9] } else { [-7, -9] };
-
-    for &offset in &pawn_attack_offsets {
-
-        let from = square as i8 + offset;
-
-        if (0..64).contains(&from) {
-
-            let piece = board.board[from as usize];
-
-            if piece == (if by_color == Color::White { Piece::WPawn } else { Piece::BPawn }) {
-
-                return true;
-            }
+    // Pawn attacks: one file and one rank toward the attacker's side.
+    let pawn_steps: &[(i8, i8)] = if by_color == Color::White {
+        &[(-1, 1), (1, 1)]
+    } else {
+        &[(-1, -1), (1, -1)]
+    };
+    for &(df, dr) in pawn_steps {
+        if let Some(from) = attack_step(square, df, dr)
+            && board.board[from.index()] == pawn
+        {
+            return true;
         }
     }
 
-    // Knight attacks
-    for &offset in &[-17, -15, -10, -6, 6, 10, 15, 17] {
-
-        let from = square as i8 + offset;
-
-        if (0..64).contains(&from) {
-
-            let piece = board.board[from as usize];
-
-            if piece == (if by_color == Color::White { Piece::WKnight } else { Piece::BKnight }) {
-
-                return true;
-            }
+    for &(df, dr) in &[
+        (-2, -1), (-2, 1), (-1, -2), (-1, 2),
+        (1, -2), (1, 2), (2, -1), (2, 1),
+    ] {
+        if let Some(from) = attack_step(square, df, dr)
+            && board.board[from.index()] == knight
+        {
+            return true;
         }
     }
 
-    // King attacks
-    for &offset in &[-9, -8, -7, -1, 1, 7, 8, 9] {
-
-        let from = square as i8 + offset;
-
-        if (0..64).contains(&from) {
-
-            let piece = board.board[from as usize];
-
-            if piece == (if by_color == Color::White { Piece::WKing } else { Piece::BKing }) {
-
-                return true;
-            }
+    for &(df, dr) in &[
+        (-1, -1), (-1, 0), (-1, 1),
+        (0, -1), (0, 1),
+        (1, -1), (1, 0), (1, 1),
+    ] {
+        if let Some(from) = attack_step(square, df, dr)
+            && board.board[from.index()] == king
+        {
+            return true;
         }
     }
 
-    // Sliding pieces: bishop/queen diagonals
-    for &direction in &[-9, -7, 7, 9] {
-
-        let mut current_square = square as i8 + direction;
-
-        while (0..64).contains(&current_square) {
-
-            let piece = board.board[current_square as usize];
-
-            if piece != Piece::Empty {
-
-                if piece.is_white() == (attacker_sign == 1) {
-
-                    let piece_type_abs = piece.piece_type();
-
-                    if piece_type_abs == 3 || piece_type_abs == 5 {
-
-                        // Bishop or Queen
-                        return true;
+    // Sliding pieces: bishop/queen diagonals, then rook/queen straight lines.
+    for directions in [
+        &[(-1, -1), (-1, 1), (1, -1), (1, 1)][..],
+        &[(0, -1), (-1, 0), (1, 0), (0, 1)][..],
+    ] {
+        for &(df, dr) in directions {
+            let mut cursor = square;
+            while let Some(from) = attack_step(cursor, df, dr) {
+                let piece = board.board[from.index()];
+                if piece != Piece::Empty {
+                    if piece.is_white() == (attacker_sign == 1) {
+                        let kind = piece.piece_type();
+                        let diagonal = directions[0].0 != 0;
+                        if (diagonal && (kind == 3 || kind == 5))
+                            || (!diagonal && (kind == 4 || kind == 5))
+                        {
+                            return true;
+                        }
                     }
+                    break;
                 }
-
-                break;
+                cursor = from;
             }
-
-            current_square += direction;
-        }
-    }
-
-    // Sliding pieces: rook/queen straight lines
-    for &direction in &[-8, -1, 1, 8] {
-
-        let mut current_square = square as i8 + direction;
-
-        while (0..64).contains(&current_square) {
-
-            let piece = board.board[current_square as usize];
-
-            if piece != Piece::Empty {
-
-                if piece.is_white() == (attacker_sign == 1) {
-
-                    let piece_type_abs = piece.piece_type();
-
-                    if piece_type_abs == 4 || piece_type_abs == 5 {
-
-                        // Rook or Queen
-                        return true;
-                    }
-                }
-
-                break;
-            }
-
-            current_square += direction;
         }
     }
 

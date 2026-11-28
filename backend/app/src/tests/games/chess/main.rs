@@ -369,3 +369,30 @@ fn parse_fen_rejects_malformed_input() {
     // Valid minimal position still parses
     assert!(parse_fen("k7/8/8/8/8/8/8/K7 w - - 0 1").is_ok());
 }
+
+
+#[test]
+fn best_move_cell_recovers_from_poisoned_lock() {
+    use std::sync::Mutex;
+
+    let cell = std::sync::Arc::new(Mutex::new(None::<Move>));
+    let poisoner = std::sync::Arc::clone(&cell);
+    let handle = std::thread::spawn(move || {
+        let _guard = poisoner.lock().expect("first lock succeeds");
+        panic!("poison the mutex while holding it");
+    });
+    // The child's panic is expected here; only the poisoning is.
+    let _ = handle.join();
+    assert!(cell.is_poisoned());
+
+    let cell = std::sync::Arc::try_unwrap(cell)
+        .ok()
+        .expect("poisoner thread has exited");
+    assert!(cell.is_poisoned());
+
+    // A poisoned lock must not abort the process, and the move must survive.
+    let mv = Move::new(Square::A7, Square::A8);
+    store_best_move(&cell, mv);
+    let recovered = take_best_move(cell).expect("leader's move is recoverable");
+    assert_eq!((recovered.from, recovered.to), (mv.from, mv.to));
+}

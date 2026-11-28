@@ -369,3 +369,14 @@ fn parse_fen_rejects_malformed_input() {
     // Valid minimal position still parses
     assert!(parse_fen("k7/8/8/8/8/8/8/K7 w - - 0 1").is_ok());
 }
+
+
+#[test]
+fn checkmated_side_has_no_search_move() {
+    // The legality filter used `in_check(board)` after make_move flipped
+    // side_to_move, so it tested the opponent's king instead of the mover's.
+    // King-exposing moves were accepted and a checkmated side still returned
+    // a move (h1g1 in the reported repro).
+    let mated = "8/8/8/8/8/7k/6q1/7K w - - 0 1";
+    assert_eq!(best_move_single(mated, 2), None);
+}

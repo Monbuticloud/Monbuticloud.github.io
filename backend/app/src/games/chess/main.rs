@@ -1055,6 +1055,17 @@ fn in_check(board: &Board) -> bool {
     is_square_attacked(board, king_square, board.side_to_move.opposite())
 }
 
+/// Check a specific side's king, regardless of whose turn it is.
+/// Needed after make_move, which flips side_to_move to the opponent.
+fn side_in_check(board: &Board, side: Color) -> bool {
+    let king_square = if side == Color::White {
+        board.wk_sq
+    } else {
+        board.bk_sq
+    };
+    is_square_attacked(board, king_square, side.opposite())
+}
+
 // -----------------------------------------------------------------------------
 // Make / unmake move with full state backup
 // -----------------------------------------------------------------------------
@@ -2641,14 +2652,16 @@ fn search(board: &mut Board, depth: usize, mut alpha: i32, beta: i32, killers: &
         if !in_check_pos && let Some(pin_dir) = pinned_dir(mv.from, &pin_info)
             && !move_stays_on_pin(&mv, pin_dir)
         {
-
             continue;
         }
 
+        // Remember who moved: make_move flips side_to_move to the opponent,
+        // so `in_check(board)` after the move tests the wrong king.
+        let mover = board.side_to_move;
         let undo = make_move(board, mv);
 
         // Skip illegal moves (that leave our king in check)
-        if in_check(board) {
+        if side_in_check(board, mover) {
 
             unmake_move(board, mv, undo);
 

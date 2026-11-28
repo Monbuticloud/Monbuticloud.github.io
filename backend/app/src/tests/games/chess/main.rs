@@ -369,3 +369,17 @@ fn parse_fen_rejects_malformed_input() {
     // Valid minimal position still parses
     assert!(parse_fen("k7/8/8/8/8/8/8/K7 w - - 0 1").is_ok());
 }
+
+
+#[test]
+fn ep_square_on_back_rank_does_not_panic() {
+    // Used to underflow `ep_rank - 1` on a usize before the >7 guard, aborting
+    // the process in release. An ep square on rank 8 cannot be captured onto.
+    let board = board_fen("4k3/8/8/8/8/8/8/4K3 b - h8 0 1");
+    assert_eq!(board.en_passant_square, 7);
+    assert!(!ep_capture_possible(&board));
+
+    // The normal case must still work: black pawn on d4 can capture ep on e3.
+    let normal = board_fen("4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1");
+    assert!(ep_capture_possible(&normal));
+}

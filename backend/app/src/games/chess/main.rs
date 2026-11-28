@@ -1703,13 +1703,22 @@ fn ep_capture_possible(board: &Board) -> bool {
     }
     let ep_rank = (ep as usize) >> 3;
     let ep_file = (ep as usize) & 7;
+    // FENs can name an ep square on rank 8 (index 0), where Black-to-move's
+    // `ep_rank - 1` underflows a usize before the `> 7` guard can reject it.
+    // With `panic = "abort"` in release a single malformed FEN kills the
+    // server, so reject impossible squares before doing the arithmetic.
+    if ep >= 64 {
+        return false;
+    }
     // Pawns that could capture sit one rank toward the side-to-move's own side.
     // White to move: pawns at ep_rank + 1 (our rank 0 = rank 8, so +1 = closer to rank 1).
     // Black to move: pawns at ep_rank - 1.
-    let pawn_rank = if board.side_to_move == Color::White {
-        ep_rank + 1
-    } else {
-        ep_rank - 1
+    let pawn_rank = match board.side_to_move {
+        Color::White => ep_rank.checked_add(1),
+        Color::Black => ep_rank.checked_sub(1),
+    };
+    let Some(pawn_rank) = pawn_rank else {
+        return false;
     };
     if pawn_rank > 7 {
         return false;

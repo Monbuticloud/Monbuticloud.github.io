@@ -71,6 +71,44 @@ struct KeyRow {
 fn err(status: StatusCode, msg: &str) -> (StatusCode, Json<serde_json::Value>) {
     (status, Json(serde_json::json!({ "error": msg })))
 }
+/// Escape an untrusted `key_id` for inclusion in a log line.
+///
+/// `key_id` is caller-supplied and only length-checked, so a value containing a
+/// newline forges extra entries in the log stream the aggregator reads. Strip
+/// CR and LF and cap the length so a long id cannot flood a line.
+fn log_safe_key_id(key_id: &str) -> String {
+    key_id
+        .chars()
+        .filter(|c| *c != '\n' && *c != '\r')
+        .take(64)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::log_safe_key_id;
+
+    #[test]
+    fn log_safe_key_id_drops_line_breaks() {
+        let forged = "laptop\n[auth] fake entry\r[auth] another";
+        let safe = log_safe_key_id(forged);
+        assert!(!safe.contains('\n'));
+        assert!(!safe.contains('\r'));
+        assert_eq!(safe, "laptop[auth] fake entry[auth] another");
+    }
+
+    #[test]
+    fn log_safe_key_id_preserves_ordinary_ids() {
+        assert_eq!(log_safe_key_id("laptop"), "laptop");
+        assert_eq!(log_safe_key_id("key-1_:test"), "key-1_:test");
+    }
+
+    #[test]
+    fn log_safe_key_id_caps_length() {
+        let long = "x".repeat(200);
+        assert_eq!(log_safe_key_id(&long).len(), 64);
+    }
+}
 
 /// POST /api/auth/keys — register a FALCON public key
 pub async fn register_key(Json(body): Json<RegisterKeyReq>) -> impl IntoResponse {
@@ -190,7 +228,10 @@ pub async fn authorize(Json(body): Json<AuthorizeReq>) -> impl IntoResponse {
         // Same generic body as a bad signature — no key enumeration.
         Err(diesel::result::Error::NotFound) => {
             crate::log_error(crate::LogMsg::Auth {
-                detail: format!("authorize: unknown or inactive key_id={}", body.key_id),
+                detail: format!(
+                    "authorize: unknown or inactive key_id={}",
+                    log_safe_key_id(&body.key_id),
+                ),
             });
             return err(StatusCode::UNAUTHORIZED, "authentication failed");
         },
@@ -218,7 +259,10 @@ pub async fn authorize(Json(body): Json<AuthorizeReq>) -> impl IntoResponse {
 
     if !crate::auth::falcon::falcon_verify(&key.pub_key, &nonce, &sig) {
         crate::log_error(crate::LogMsg::Auth {
-            detail: format!("authorize: bad FALCON signature for key_id={}", body.key_id),
+            detail: format!(
+                "authorize: bad FALCON signature for key_id={}",
+                log_safe_key_id(&body.key_id),
+            ),
         });
         return err(StatusCode::UNAUTHORIZED, "authentication failed");
     }

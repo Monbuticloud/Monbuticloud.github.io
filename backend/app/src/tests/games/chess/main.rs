@@ -369,3 +369,29 @@ fn parse_fen_rejects_malformed_input() {
     // Valid minimal position still parses
     assert!(parse_fen("k7/8/8/8/8/8/8/K7 w - - 0 1").is_ok());
 }
+
+
+fn has_move(board: &Board, from: Square, to: Square) -> bool {
+    let moves = generate_pseudo_legal_moves(board);
+    moves.moves[..moves.count]
+        .iter()
+        .any(|mv| mv.from == from && mv.to == to)
+}
+
+#[test]
+fn castling_requires_a_safe_path() {
+    let safe = board_fen("4k3/8/8/8/8/8/8/4K2R w K - 0 1");
+    assert!(has_move(&safe, Square::E1, Square::G1));
+
+    // In check: castling cannot be used to escape check.
+    let in_check = board_fen("4r2k/8/8/8/8/8/8/4K2R w K - 0 1");
+    assert!(!has_move(&in_check, Square::E1, Square::G1));
+
+    // Transit square attacked.
+    let through_check = board_fen("5r1k/8/8/8/8/8/8/4K2R w K - 0 1");
+    assert!(!has_move(&through_check, Square::E1, Square::G1));
+
+    // Destination square attacked.
+    let into_check = board_fen("6rk/8/8/8/8/8/8/4K2R w K - 0 1");
+    assert!(!has_move(&into_check, Square::E1, Square::G1));
+}

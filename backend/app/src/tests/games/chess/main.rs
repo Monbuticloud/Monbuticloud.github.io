@@ -390,15 +390,15 @@ fn terminal_score_and_quiescence_legality() {
     let mut checkmate = board_fen("8/8/8/8/8/7k/6q1/7K w - - 0 1");
     let mut killers = [[Move::null(); 2]; MAX_PLY];
     let (score, _) = search(&mut checkmate, 2, -30000, 30000, &mut killers, 0);
-    assert!(score < -MATE_BOUND, "checkmate must score as a loss: {score}");
+    assert_eq!(score, -MATE_SCORE, "checkmate must score as a loss");
 
     // Quiescence had the same inverted king test after make_move. A mated side
     // must not find a reply through a king move that leaves its own king attacked.
     let mut mated = board_fen("8/8/8/8/8/7k/6q1/7K w - - 0 1");
     assert_eq!(
         quiesce(&mut mated, -30000, 30000, 0),
-        -30000,
-        "quiescence must reject moves that expose the mover's king"
+        -MATE_SCORE,
+        "quiescence must return the mate score for a mated side"
     );
 }
 

@@ -1633,6 +1633,7 @@ fn quiesce(board: &mut Board, mut alpha: i32, beta: i32, ply: u8) -> i32 {
 
     let moves = generate_pseudo_legal_moves(board);
 
+    let mut legal_evasions = 0usize;
     for i in 0..moves.count {
 
         let mv = moves.moves[i];
@@ -1665,6 +1666,8 @@ fn quiesce(board: &mut Board, mut alpha: i32, beta: i32, ply: u8) -> i32 {
             continue;
         }
 
+        legal_evasions += 1;
+
         let score = -quiesce(board, -beta, -alpha, ply + 1);
 
         unmake_move(board, mv, undo);
@@ -1678,6 +1681,10 @@ fn quiesce(board: &mut Board, mut alpha: i32, beta: i32, ply: u8) -> i32 {
 
             alpha = score;
         }
+    }
+
+    if in_check_pos && legal_evasions == 0 {
+        return -MATE_SCORE + ply as i32;
     }
 
     alpha

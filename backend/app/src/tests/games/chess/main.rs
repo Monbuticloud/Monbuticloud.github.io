@@ -380,3 +380,25 @@ fn checkmated_side_has_no_search_move() {
     let mated = "8/8/8/8/8/7k/6q1/7K w - - 0 1";
     assert_eq!(best_move_single(mated, 2), None);
 }
+
+
+#[test]
+fn terminal_score_and_quiescence_legality() {
+    // Pseudo moves can exist while every one leaves the mover in check. The
+    // old filter accepted those moves and returned the incoming alpha instead
+    // of a mate score.
+    let mut checkmate = board_fen("8/8/8/8/8/7k/6q1/7K w - - 0 1");
+    let mut killers = [[Move::null(); 2]; MAX_PLY];
+    let (score, _) = search(&mut checkmate, 2, -30000, 30000, &mut killers, 0);
+    assert!(score < -MATE_BOUND, "checkmate must score as a loss: {score}");
+
+    // Quiescence had the same inverted king test after make_move. A mated side
+    // must not find a reply through a king move that leaves its own king attacked.
+    let mut mated = board_fen("8/8/8/8/8/7k/6q1/7K w - - 0 1");
+    assert_eq!(
+        quiesce(&mut mated, -30000, 30000, 0),
+        -30000,
+        "quiescence must reject moves that expose the mover's king"
+    );
+}
+

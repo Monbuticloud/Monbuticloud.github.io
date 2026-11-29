@@ -75,14 +75,19 @@ fn err(status: StatusCode, msg: &str) -> (StatusCode, Json<serde_json::Value>) {
 ///
 /// `key_id` is caller-supplied and only length-checked, so a value containing a
 /// newline or other control character forges extra entries in the log stream
-/// the aggregator reads. Strip all control characters and cap the length so a
-/// long id cannot flood a line.
+/// the aggregator reads. Escape control characters instead of dropping them so
+/// distinct ids stay distinct in logs, and cap the length so a long id cannot
+/// flood a line.
 fn log_safe_key_id(key_id: &str) -> String {
-    key_id
-        .chars()
-        .filter(|c| !c.is_control())
-        .take(64)
-        .collect()
+    let mut escaped = String::with_capacity(key_id.len());
+    for c in key_id.chars().take(64) {
+        if c.is_control() {
+            escaped.push_str(&c.escape_default().to_string());
+        } else {
+            escaped.push(c);
+        }
+    }
+    escaped
 }
 
 #[cfg(test)]
@@ -90,11 +95,19 @@ mod tests {
     use super::log_safe_key_id;
 
     #[test]
-    fn log_safe_key_id_drops_control_characters() {
+    fn log_safe_key_id_escapes_control_characters() {
         let forged = "laptop\n[auth] fake entry\r[auth] another\u{1b}[31m\u{7f}";
         let safe = log_safe_key_id(forged);
         assert!(safe.chars().all(|c| !c.is_control()));
-        assert_eq!(safe, "laptop[auth] fake entry[auth] another[31m");
+        assert_eq!(
+            safe,
+            r"laptop\n[auth] fake entry\r[auth] another\u{1b}[31m\u{7f}"
+        );
+        assert_ne!(
+            log_safe_key_id("victim\n"),
+            log_safe_key_id("victim"),
+            "distinct ids must not collapse to one log entry"
+        );
     }
 
     #[test]

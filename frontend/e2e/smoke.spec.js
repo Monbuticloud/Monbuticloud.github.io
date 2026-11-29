@@ -89,12 +89,13 @@ test.describe("index", () => {
     ]) {
       await input.fill(keyword);
       await input.press("Enter");
+
+      await expect(page.locator("#term-history")).toContainText(
+        `zsh: command not found: ${keyword}`,
+      );
+      await expect(input).toHaveValue("");
     }
 
-    await expect(page.locator("#term-history")).toContainText(
-      "zsh: command not found: constructor",
-    );
-    await expect(input).toHaveValue("");
     expect(errors).toEqual([]);
   });
 });

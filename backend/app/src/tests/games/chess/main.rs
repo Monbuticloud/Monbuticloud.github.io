@@ -381,6 +381,7 @@ fn stale_ep_square_does_not_turn_a_push_into_a_capture() {
     let mv = uci_move(&board, "e2e3");
     let undo = make_move(&mut board, mv);
 
+    assert_eq!(board.hash, ZOBRIST.hash(&board));
     assert_eq!(board.board[Square::E3.index()], Piece::WPawn);
     assert_eq!(board.board[Square::E4.index()], Piece::BPawn);
 
@@ -393,8 +394,8 @@ fn stale_ep_square_does_not_turn_a_push_into_a_capture() {
     let before_reported = reported.board;
     let push = uci_move(&reported, "e2e3");
     let push_undo = make_move(&mut reported, push);
+    assert_eq!(reported.hash, ZOBRIST.hash(&reported));
     assert_eq!(reported.board[Square::E3.index()], Piece::WPawn);
     unmake_move(&mut reported, push, push_undo);
     assert_eq!(reported.board, before_reported);
-
 }

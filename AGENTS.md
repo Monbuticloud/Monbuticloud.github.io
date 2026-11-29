@@ -135,7 +135,7 @@ Monorepo for Monbuticloud's personal portfolio site and projects.
 
 ## Verification
 
-CI runs the Rust checks below in `.github/workflows/rust-checks.yml`.
+CI runs `cargo check --all-targets`, `cargo test`, `cargo clippy --all-targets`, the WASM crate check, and `cargo deny check` in `.github/workflows/rust-checks.yml`. The remaining commands below are local verification only.
 - `cargo check --all-targets` — type checks the Rust app (run in `backend/app/`)
 - `cargo test` — runs Rust tests
 - `cargo clippy` — lints

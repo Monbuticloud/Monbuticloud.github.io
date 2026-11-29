@@ -74,12 +74,13 @@ fn err(status: StatusCode, msg: &str) -> (StatusCode, Json<serde_json::Value>) {
 /// Escape an untrusted `key_id` for inclusion in a log line.
 ///
 /// `key_id` is caller-supplied and only length-checked, so a value containing a
-/// newline forges extra entries in the log stream the aggregator reads. Strip
-/// CR and LF and cap the length so a long id cannot flood a line.
+/// newline or other control character forges extra entries in the log stream
+/// the aggregator reads. Strip all control characters and cap the length so a
+/// long id cannot flood a line.
 fn log_safe_key_id(key_id: &str) -> String {
     key_id
         .chars()
-        .filter(|c| *c != '\n' && *c != '\r')
+        .filter(|c| !c.is_control())
         .take(64)
         .collect()
 }
@@ -89,12 +90,11 @@ mod tests {
     use super::log_safe_key_id;
 
     #[test]
-    fn log_safe_key_id_drops_line_breaks() {
-        let forged = "laptop\n[auth] fake entry\r[auth] another";
+    fn log_safe_key_id_drops_control_characters() {
+        let forged = "laptop\n[auth] fake entry\r[auth] another\u{1b}[31m\u{7f}";
         let safe = log_safe_key_id(forged);
-        assert!(!safe.contains('\n'));
-        assert!(!safe.contains('\r'));
-        assert_eq!(safe, "laptop[auth] fake entry[auth] another");
+        assert!(safe.chars().all(|c| !c.is_control()));
+        assert_eq!(safe, "laptop[auth] fake entry[auth] another[31m");
     }
 
     #[test]

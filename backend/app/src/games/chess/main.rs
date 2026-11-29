@@ -1604,10 +1604,16 @@ fn good_capture(board: &Board, mv: &Move) -> bool {
     attacker <= victim + 50 // allow up to ~half a pawn loss
 }
 
-fn quiesce(board: &mut Board, mut alpha: i32, beta: i32, ply: u8) -> i32 {
+fn quiesce(
+    board: &mut Board,
+    mut alpha: i32,
+    beta: i32,
+    qdepth: u8,
+    root_ply: usize,
+) -> i32 {
 
     // Depth limit: prevent explosion on long capture chains
-    if ply >= MAX_QUIESCE_PLY {
+    if qdepth >= MAX_QUIESCE_PLY {
 
         return evaluate_board(board);
     }
@@ -1668,7 +1674,7 @@ fn quiesce(board: &mut Board, mut alpha: i32, beta: i32, ply: u8) -> i32 {
 
         legal_evasions += 1;
 
-        let score = -quiesce(board, -beta, -alpha, ply + 1);
+        let score = -quiesce(board, -beta, -alpha, qdepth + 1, root_ply);
 
         unmake_move(board, mv, undo);
 
@@ -1684,7 +1690,7 @@ fn quiesce(board: &mut Board, mut alpha: i32, beta: i32, ply: u8) -> i32 {
     }
 
     if in_check_pos && legal_evasions == 0 {
-        return -MATE_SCORE + ply as i32;
+        return -MATE_SCORE + root_ply as i32;
     }
 
     alpha
@@ -2457,7 +2463,7 @@ fn search(board: &mut Board, depth: usize, mut alpha: i32, beta: i32, killers: &
 
     if depth == 0 {
 
-        let score = quiesce(board, alpha, beta, 0);
+        let score = quiesce(board, alpha, beta, 0, ply);
 
         return (score, best_move);
     }

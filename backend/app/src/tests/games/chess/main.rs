@@ -396,9 +396,20 @@ fn terminal_score_and_quiescence_legality() {
     // must not find a reply through a king move that leaves its own king attacked.
     let mut mated = board_fen("8/8/8/8/8/7k/6q1/7K w - - 0 1");
     assert_eq!(
-        quiesce(&mut mated, -30000, 30000, 0),
+        quiesce(&mut mated, -30000, 30000, 0, 0),
         -MATE_SCORE,
         "quiescence must return the mate score for a mated side"
     );
+}
+
+
+#[test]
+fn quiescence_mate_score_uses_root_ply() {
+    // `search` calls quiesce at depth zero with the current root ply. A mate
+    // found there must be distance-from-root, not distance-from-horizon.
+    let mut mated = board_fen("8/8/8/8/8/7k/6q1/7K w - - 0 1");
+    let mut killers = [[Move::null(); 2]; MAX_PLY];
+    let (score, _) = search(&mut mated, 0, -30000, 30000, &mut killers, 3);
+    assert_eq!(score, -MATE_SCORE + 3);
 }
 

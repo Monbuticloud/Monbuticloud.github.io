@@ -92,9 +92,17 @@ fn log_safe_key_id(key_id: &str) -> String {
     escaped
 }
 
+/// Registration limits key ids to 1-64 bytes. Challenge, authorize and
+/// logout-all must apply the same limit before DB access: a longer id sharing
+/// its first 64 bytes with a registered key would otherwise be logged as that
+/// key after `log_safe_key_id` truncates it.
+fn valid_key_id(key_id: &str) -> bool {
+    !key_id.is_empty() && key_id.len() <= 64
+}
+
 #[cfg(test)]
 mod tests {
-    use super::log_safe_key_id;
+    use super::{log_safe_key_id, valid_key_id};
 
     #[test]
     fn log_safe_key_id_escapes_control_characters() {
@@ -121,6 +129,14 @@ mod tests {
     fn log_safe_key_id_preserves_ordinary_ids() {
         assert_eq!(log_safe_key_id("laptop"), "laptop");
         assert_eq!(log_safe_key_id("key-1_:test"), "key-1_:test");
+    }
+
+    #[test]
+    fn key_id_length_matches_registration_limit() {
+        assert!(!valid_key_id(""));
+        assert!(valid_key_id("laptop"));
+        assert!(valid_key_id(&"x".repeat(64)));
+        assert!(!valid_key_id(&"x".repeat(65)));
     }
 
     #[test]
@@ -191,8 +207,9 @@ pub async fn register_key(Json(body): Json<RegisterKeyReq>) -> impl IntoResponse
 /// GET /api/auth/challenge?key_id=xxx — get a challenge nonce
 pub async fn challenge(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
     let key_id = match params.get("key_id") {
-        Some(k) if !k.is_empty() => k,
-        _ => return err(StatusCode::BAD_REQUEST, "missing key_id"),
+        Some(k) if valid_key_id(k) => k,
+        Some(_) => return err(StatusCode::BAD_REQUEST, "key_id must be 1–64 chars"),
+        None => return err(StatusCode::BAD_REQUEST, "missing key_id"),
     };
 
     let nonce = session::generate_nonce();
@@ -211,6 +228,10 @@ pub async fn challenge(Query(params): Query<HashMap<String, String>>) -> impl In
 
 /// POST /api/auth/authorize — verify FALCON sig, issue session token
 pub async fn authorize(Json(body): Json<AuthorizeReq>) -> impl IntoResponse {
+    if !valid_key_id(&body.key_id) {
+        return err(StatusCode::BAD_REQUEST, "key_id must be 1–64 chars");
+    }
+
     // 1. Parse nonce
     let nonce: [u8; 32] = match hex::decode(&body.nonce) {
         Ok(b) if b.len() == 32 => {
@@ -314,6 +335,10 @@ pub async fn logout_all(
     headers: HeaderMap,
     Json(body): Json<LogoutAllReq>,
 ) -> impl IntoResponse {
+    if !valid_key_id(&body.key_id) {
+        return err(StatusCode::BAD_REQUEST, "key_id must be 1–64 chars");
+    }
+
     let token = match bearer_token(&headers) {
         Some(t) => t,
         None => return err(StatusCode::UNAUTHORIZED, "missing bearer session token"),

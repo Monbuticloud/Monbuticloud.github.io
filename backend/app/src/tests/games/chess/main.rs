@@ -413,3 +413,13 @@ fn quiescence_mate_score_uses_root_ply() {
     assert_eq!(score, -MATE_SCORE + 3);
 }
 
+
+#[test]
+fn quiescence_mate_score_advances_with_recursion() {
+    // A capture inside quiescence reaches the checkmate position, so the mate
+    // must be scored one ply farther from the root than the horizon.
+    let mut board = board_fen("8/8/8/8/8/7k/5qP1/7K b - - 0 1");
+    let mut killers = [[Move::null(); 2]; MAX_PLY];
+    let (score, _) = search(&mut board, 0, -30000, 30000, &mut killers, 3);
+    assert_eq!(score, MATE_SCORE - 4);
+}

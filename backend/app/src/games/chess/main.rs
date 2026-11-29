@@ -1674,7 +1674,7 @@ fn quiesce(
 
         legal_evasions += 1;
 
-        let score = -quiesce(board, -beta, -alpha, qdepth + 1, root_ply);
+        let score = -quiesce(board, -beta, -alpha, qdepth + 1, root_ply + 1);
 
         unmake_move(board, mv, undo);
 

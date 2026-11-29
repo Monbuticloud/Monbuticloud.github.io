@@ -81,7 +81,9 @@ fn err(status: StatusCode, msg: &str) -> (StatusCode, Json<serde_json::Value>) {
 fn log_safe_key_id(key_id: &str) -> String {
     let mut escaped = String::with_capacity(key_id.len());
     for c in key_id.chars().take(64) {
-        if c.is_control() {
+        if c == '\\' {
+            escaped.push_str("\\\\");
+        } else if c.is_control() {
             escaped.push_str(&c.escape_default().to_string());
         } else {
             escaped.push(c);
@@ -107,6 +109,11 @@ mod tests {
             log_safe_key_id("victim\n"),
             log_safe_key_id("victim"),
             "distinct ids must not collapse to one log entry"
+        );
+        assert_ne!(
+            log_safe_key_id("victim\n"),
+            log_safe_key_id(r"victim\n"),
+            "a real newline and a literal backslash-n must not collapse"
         );
     }
 

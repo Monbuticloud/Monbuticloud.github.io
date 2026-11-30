@@ -358,6 +358,9 @@ pub async fn logout_all(
     // against it (sessions are stateless; the counter is the revocation key).
     let current_counter = match tbl::table
         .filter(tbl::key_id.eq(&body.key_id))
+        // Match authorize and the chess depth gate: a deactivated key has no
+        // live sessions to revoke and must not be able to bump its own counter.
+        .filter(tbl::is_active.eq(true))
         .select(tbl::nonce_counter)
         .get_result::<i64>(&mut conn)
         .await
@@ -382,7 +385,11 @@ pub async fn logout_all(
         return err(StatusCode::UNAUTHORIZED, "invalid or expired session token");
     }
 
-    let result = update(tbl::table.filter(tbl::key_id.eq(&body.key_id)))
+    let result = update(
+        tbl::table
+            .filter(tbl::key_id.eq(&body.key_id))
+            .filter(tbl::is_active.eq(true)),
+    )
         .set(tbl::nonce_counter.eq(tbl::nonce_counter + 1))
         .returning(tbl::nonce_counter)
         .get_result::<i64>(&mut conn)

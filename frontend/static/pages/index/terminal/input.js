@@ -49,7 +49,13 @@ export function createTerminalInput({ inputEl, historyEl, bodyEl, commandMap }) 
     appendCommandLine(trimmed);
 
     const [keyword, ...rest] = trimmed.split(/\s+/);
-    const entry = commandMap[keyword.toLowerCase()];
+    // A miss must be `undefined`. A bare `commandMap[keyword]` walks
+    // Object.prototype, so `constructor` or `toString` resolves to an inherited
+    // function whose `handler` is undefined — which threw. Object.hasOwn keeps
+    // the lookup restricted to commands actually registered in commands.js.
+    const entry = Object.hasOwn(commandMap, keyword.toLowerCase())
+      ? commandMap[keyword.toLowerCase()]
+      : undefined;
 
     if (entry) {
       entry.handler(rest.join(" "), appendOutputLine);

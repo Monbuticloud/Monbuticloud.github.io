@@ -1,0 +1,113 @@
+# Rust verification for the server and the FALCON WASM crate.
+#
+# The frontend workflows cover HTML/CSS/JS only. Without this workflow nothing
+# type-checks, tests, lints or audits backend/app, which is how chess-engine
+# bugs survived to production. Each check is its own job so a failure in one
+# (notably cargo-deny) does not hide the results of the others.
+#
+# cargo-deny is expected to be red until the chrono unmaintained advisory
+# (RUSTSEC-2026-0543) is resolved; no other advisory is ignored.
+
+name: Rust Checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/app/**"
+      - "rust-toolchain.toml"
+      - ".cargo/config.toml"
+      - ".github/workflows/rust-checks.yml"
+  pull_request:
+    paths:
+      - "backend/app/**"
+      - "rust-toolchain.toml"
+      - ".cargo/config.toml"
+      - ".github/workflows/rust-checks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - name: Install libpq
+        run: sudo apt-get update && sudo apt-get install --yes libpq-dev
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: backend/app
+      - name: Type-check all targets
+        working-directory: backend/app
+        run: cargo check --all-targets
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - name: Install libpq
+        run: sudo apt-get update && sudo apt-get install --yes libpq-dev
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: backend/app
+      - name: Run tests
+        working-directory: backend/app
+        run: cargo test
+
+  clippy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          components: clippy
+      - name: Install libpq
+        run: sudo apt-get update && sudo apt-get install --yes libpq-dev
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: backend/app
+      - name: Lint Rust
+        working-directory: backend/app
+        run: cargo clippy --all-targets
+
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: backend/app/crates/falcon-wasm
+      - name: Type-check the WASM crate
+        working-directory: backend/app/crates/falcon-wasm
+        run: cargo check
+
+  deny:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Audit dependencies
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: backend/app/Cargo.toml

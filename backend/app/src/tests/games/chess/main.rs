@@ -383,3 +383,56 @@ fn ep_square_on_back_rank_does_not_panic() {
     let normal = board_fen("4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1");
     assert!(ep_capture_possible(&normal));
 }
+
+#[test]
+fn checkmated_side_has_no_search_move() {
+    // The legality filter used `in_check(board)` after make_move flipped
+    // side_to_move, so it tested the opponent's king instead of the mover's.
+    // King-exposing moves were accepted and a checkmated side still returned
+    // a move (h1g1 in the reported repro).
+    let mated = "8/8/8/8/8/7k/6q1/7K w - - 0 1";
+    assert_eq!(best_move_single(mated, 2), None);
+}
+
+
+#[test]
+fn terminal_score_and_quiescence_legality() {
+    // Pseudo moves can exist while every one leaves the mover in check. The
+    // old filter accepted those moves and returned the incoming alpha instead
+    // of a mate score.
+    let mut checkmate = board_fen("8/8/8/8/8/7k/6q1/7K w - - 0 1");
+    let mut killers = [[Move::null(); 2]; MAX_PLY];
+    let (score, _) = search(&mut checkmate, 2, -30000, 30000, &mut killers, 0);
+    assert_eq!(score, -MATE_SCORE, "checkmate must score as a loss");
+
+    // Quiescence had the same inverted king test after make_move. A mated side
+    // must not find a reply through a king move that leaves its own king attacked.
+    let mut mated = board_fen("8/8/8/8/8/7k/6q1/7K w - - 0 1");
+    assert_eq!(
+        quiesce(&mut mated, -30000, 30000, 0, 0),
+        -MATE_SCORE,
+        "quiescence must return the mate score for a mated side"
+    );
+}
+
+
+#[test]
+fn quiescence_mate_score_uses_root_ply() {
+    // `search` calls quiesce at depth zero with the current root ply. A mate
+    // found there must be distance-from-root, not distance-from-horizon.
+    let mut mated = board_fen("8/8/8/8/8/7k/6q1/7K w - - 0 1");
+    let mut killers = [[Move::null(); 2]; MAX_PLY];
+    let (score, _) = search(&mut mated, 0, -30000, 30000, &mut killers, 3);
+    assert_eq!(score, -MATE_SCORE + 3);
+}
+
+
+#[test]
+fn quiescence_mate_score_advances_with_recursion() {
+    // A capture inside quiescence reaches the checkmate position, so the mate
+    // must be scored one ply farther from the root than the horizon.
+    let mut board = board_fen("8/8/8/8/8/7k/5qP1/7K b - - 0 1");
+    let mut killers = [[Move::null(); 2]; MAX_PLY];
+    let (score, _) = search(&mut board, 0, -30000, 30000, &mut killers, 3);
+    assert_eq!(score, MATE_SCORE - 4);
+}

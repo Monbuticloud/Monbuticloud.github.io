@@ -1055,6 +1055,17 @@ fn in_check(board: &Board) -> bool {
     is_square_attacked(board, king_square, board.side_to_move.opposite())
 }
 
+/// Check a specific side's king, regardless of whose turn it is.
+/// Needed after make_move, which flips side_to_move to the opponent.
+fn side_in_check(board: &Board, side: Color) -> bool {
+    let king_square = if side == Color::White {
+        board.wk_sq
+    } else {
+        board.bk_sq
+    };
+    is_square_attacked(board, king_square, side.opposite())
+}
+
 // -----------------------------------------------------------------------------
 // Make / unmake move with full state backup
 // -----------------------------------------------------------------------------
@@ -1593,10 +1604,16 @@ fn good_capture(board: &Board, mv: &Move) -> bool {
     attacker <= victim + 50 // allow up to ~half a pawn loss
 }
 
-fn quiesce(board: &mut Board, mut alpha: i32, beta: i32, ply: u8) -> i32 {
+fn quiesce(
+    board: &mut Board,
+    mut alpha: i32,
+    beta: i32,
+    qdepth: u8,
+    root_ply: usize,
+) -> i32 {
 
     // Depth limit: prevent explosion on long capture chains
-    if ply >= MAX_QUIESCE_PLY {
+    if qdepth >= MAX_QUIESCE_PLY {
 
         return evaluate_board(board);
     }
@@ -1622,6 +1639,7 @@ fn quiesce(board: &mut Board, mut alpha: i32, beta: i32, ply: u8) -> i32 {
 
     let moves = generate_pseudo_legal_moves(board);
 
+    let mut legal_evasions = 0usize;
     for i in 0..moves.count {
 
         let mv = moves.moves[i];
@@ -1642,16 +1660,21 @@ fn quiesce(board: &mut Board, mut alpha: i32, beta: i32, ply: u8) -> i32 {
             continue;
         }
 
+        let mover = board.side_to_move;
         let undo = make_move(board, mv);
 
-        if in_check(board) {
+        // make_move flips side_to_move; check the mover's king, not the
+        // opponent's. The regular search uses the same rule.
+        if side_in_check(board, mover) {
 
             unmake_move(board, mv, undo);
 
             continue;
         }
 
-        let score = -quiesce(board, -beta, -alpha, ply + 1);
+        legal_evasions += 1;
+
+        let score = -quiesce(board, -beta, -alpha, qdepth + 1, root_ply + 1);
 
         unmake_move(board, mv, undo);
 
@@ -1664,6 +1687,10 @@ fn quiesce(board: &mut Board, mut alpha: i32, beta: i32, ply: u8) -> i32 {
 
             alpha = score;
         }
+    }
+
+    if in_check_pos && legal_evasions == 0 {
+        return -MATE_SCORE + root_ply as i32;
     }
 
     alpha
@@ -2445,7 +2472,7 @@ fn search(board: &mut Board, depth: usize, mut alpha: i32, beta: i32, killers: &
 
     if depth == 0 {
 
-        let score = quiesce(board, alpha, beta, 0);
+        let score = quiesce(board, alpha, beta, 0, ply);
 
         return (score, best_move);
     }
@@ -2642,6 +2669,11 @@ fn search(board: &mut Board, depth: usize, mut alpha: i32, beta: i32, killers: &
         compute_pins(board)
     };
 
+    // Pseudo-legal moves that survive the king-safety filter. Without this,
+    // a position where every pseudo move is illegal still returns the incoming
+    // alpha instead of a draw or mate score.
+    let mut legal_moves = 0usize;
+
     for (i, &mv) in pseudo_moves.moves[..pseudo_moves.count].iter().enumerate() {
 
         let is_quiet = board.board[mv.to.index()] == Piece::Empty && mv.promotion == Piece::Empty;
@@ -2650,19 +2682,22 @@ fn search(board: &mut Board, depth: usize, mut alpha: i32, beta: i32, killers: &
         if !in_check_pos && let Some(pin_dir) = pinned_dir(mv.from, &pin_info)
             && !move_stays_on_pin(&mv, pin_dir)
         {
-
             continue;
         }
 
+        // Remember who moved: make_move flips side_to_move to the opponent,
+        // so `in_check(board)` after the move tests the wrong king.
+        let mover = board.side_to_move;
         let undo = make_move(board, mv);
 
         // Skip illegal moves (that leave our king in check)
-        if in_check(board) {
+        if side_in_check(board, mover) {
 
             unmake_move(board, mv, undo);
 
             continue;
         }
+        legal_moves += 1;
 
         // ── Late Move Reduction (LMR): search late quiet moves at reduced depth ──
         let search_depth = if depth >= 3 && i >= 4 && is_quiet && !in_check_pos {
@@ -2706,6 +2741,14 @@ fn search(board: &mut Board, depth: usize, mut alpha: i32, beta: i32, killers: &
                 break;
             }
         }
+    }
+
+    if legal_moves == 0 {
+        return if in_check_pos {
+            (-MATE_SCORE + ply as i32, best_move)
+        } else {
+            (0, best_move)
+        };
     }
 
     // ── TT store ──

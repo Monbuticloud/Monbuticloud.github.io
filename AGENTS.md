@@ -126,6 +126,8 @@ Monorepo for Monbuticloud's personal portfolio site and projects.
 
 - Work is tracked in GitHub Issues, not markdown. Open an issue for every new finding instead of adding a file. Every issue carries `p:N` / `b:N` labels for its priority and breaking score (`p:1`–`p:10` high-to-low urgency; `b:0`–`b:10` least-to-most invasive), plus area labels (`auth`, `chess`, `frontend`, `infra`, `ci`, `docs`, `hygiene`).
 - Issue titles are `[TYPE]: short description` using conventional-commit types. Issues #1–#26 keep their legacy `[CR-###]` / `[FE-###]` titles because old commit messages name those IDs; leave them alone.
+- Merge pull requests with merge commits (`gh pr merge --merge`). Do not squash-merge; it discards the branch's commit history.
+- Do not rebase shared branches. Resolve conflicts by merging `main` into the branch with a merge commit and preserving both sides.
 - Keep session tokens stateless (HMAC, no session table)
 - FALCON verify is wired via `falcon-rs` — FN-DSA-1024 public keys only
 - `.env` files are gitignored; `backend/.env.example` is the template. Copy it to `backend/.env` — Compose reads `.env` from the directory holding `docker-compose.yml`, so a file anywhere else is silently ignored

@@ -2807,6 +2807,21 @@ fn iterative_deepen(
     best
 }
 
+
+/// Store the leader's move even if another task poisoned the mutex.
+/// Poisoning means a thread panicked while holding the lock; the `Move` is
+/// Copy and carries no broken invariant, so recovering the inner value is safe.
+/// With `panic = "abort"` in release, calling `unwrap()` here would instead
+/// abort the whole process.
+fn store_best_move(cell: &std::sync::Mutex<Option<Move>>, mv: Move) {
+    *cell.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(mv);
+}
+
+/// Read the leader's move back out of a possibly poisoned mutex.
+fn take_best_move(cell: std::sync::Mutex<Option<Move>>) -> Option<Move> {
+    cell.into_inner()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 #[allow(dead_code)]
 fn best_move_single(fen: &str, depth: usize) -> Option<String> {
     let board = parse_fen(fen).ok()?;
@@ -2879,7 +2894,7 @@ pub fn best_move(fen: &str, depth: usize) -> Option<String> {
                 true
             });
 
-            *best_move_cell.lock().unwrap() = Some(best);
+            store_best_move(&best_move_cell, best);
             leader_finished.store(true, Ordering::Release);
         });
 
@@ -2893,9 +2908,9 @@ pub fn best_move(fen: &str, depth: usize) -> Option<String> {
         }
     });
 
-    let best_move = match best_move_cell.into_inner() {
-        Ok(Some(mv)) => mv,
-        _ => return None,
+    let best_move = match take_best_move(best_move_cell) {
+        Some(mv) => mv,
+        None => return None,
     };
 
     // No legal moves (checkmate or stalemate)

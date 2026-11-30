@@ -67,6 +67,37 @@ test.describe("index", () => {
     await expect(page.locator("#term-history img")).toHaveCount(0);
     expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
   });
+
+  test("prototype members are not commands (issue #42 regression)", async ({
+    page,
+  }) => {
+    const errors = trackPageErrors(page);
+
+    await page.goto("/index.html");
+    const input = page.locator("#term-input");
+    await expect(input).toBeEnabled({ timeout: 60_000 });
+
+    // A bare `commandMap[keyword]` resolves these through Object.prototype and
+    // hands back an inherited function, whose `.handler` is undefined. That
+    // threw an uncaught TypeError and left the input value uncleared.
+    for (const keyword of [
+      "constructor",
+      "toString",
+      "valueOf",
+      "__proto__",
+      "hasOwnProperty",
+    ]) {
+      await input.fill(keyword);
+      await input.press("Enter");
+
+      await expect(page.locator("#term-history")).toContainText(
+        `zsh: command not found: ${keyword}`,
+      );
+      await expect(input).toHaveValue("");
+    }
+
+    expect(errors).toEqual([]);
+  });
 });
 
 test.describe("contact", () => {

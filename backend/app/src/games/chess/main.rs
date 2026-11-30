@@ -1183,7 +1183,7 @@ fn make_move(board: &mut Board, mv: Move) -> MoveUndo {
     }
 
     // En passant capture
-    if (mv.to as i8) == saved_ep_square && moving_piece.piece_type() == 1 {
+    if is_en_passant_capture(mv, saved_ep_square) && moving_piece.piece_type() == 1 {
 
         let captured_pawn_square = if current_side == Color::White {
 
@@ -1323,7 +1323,7 @@ fn make_move(board: &mut Board, mv: Move) -> MoveUndo {
     board.hash ^= ZOBRIST.keys[zobrist_key(final_piece, mv.to)];
 
     // En passant capture: remove the captured pawn
-    if (mv.to as i8) == saved_ep_square && moving_piece.piece_type() == 1 {
+    if is_en_passant_capture(mv, saved_ep_square) && moving_piece.piece_type() == 1 {
 
         let pawn_sq = if current_side == Color::White { Square::from_index(mv.to as u8 + 8) } else { Square::from_index(mv.to as u8 - 8) };
 
@@ -1472,7 +1472,7 @@ fn unmake_move(board: &mut Board, mv: Move, undo: MoveUndo) {
     }
 
     // En passant capture: restore the captured pawn
-    if (mv.to as i8) == undo.ep_square && undo.captured == Piece::Empty {
+    if is_en_passant_capture(mv, undo.ep_square) && undo.captured == Piece::Empty {
 
         let captured_pawn_square = if opponent == Color::White { Square::from_index(mv.to as u8 + 8) } else { Square::from_index(mv.to as u8 - 8) };
 
@@ -1709,6 +1709,20 @@ fn zobrist_key(piece: Piece, sq: Square) -> usize {
     let py_sq = (7 - rank) * 8 + file;
     (piece_type * 2 + pivot) * 64 + py_sq
 }
+
+/// A pawn move is an en-passant capture only when it goes diagonally onto the
+/// current ep square. A stale ep square must not turn an ordinary push into a
+/// capture: in release builds the unchecked branch silently removed a pawn
+/// that was never there.
+fn is_en_passant_capture(mv: Move, ep_square: i8) -> bool {
+    if ep_square < 0 || mv.to as i8 != ep_square {
+        return false;
+    }
+    let file_delta = (mv.from.file() as i16 - mv.to.file() as i16).abs();
+    let rank_delta = (mv.from.rank() as i16 - mv.to.rank() as i16).abs();
+    file_delta == 1 && rank_delta == 1
+}
+
 
 /// True if a pawn of the side to move can capture onto the current en-passant
 /// square (python-chess `hash_ep_square` rule). Legality is irrelevant — only

@@ -399,3 +399,149 @@ fn stale_ep_square_does_not_turn_a_push_into_a_capture() {
     unmake_move(&mut reported, push, push_undo);
     assert_eq!(reported.board, before_reported);
 }
+
+#[test]
+fn best_move_cell_recovers_from_poisoned_lock() {
+    use std::sync::Mutex;
+
+    let cell = std::sync::Arc::new(Mutex::new(None::<Move>));
+    let poisoner = std::sync::Arc::clone(&cell);
+    let handle = std::thread::spawn(move || {
+        let _guard = poisoner.lock().expect("first lock succeeds");
+        panic!("poison the mutex while holding it");
+    });
+    // The child's panic is expected here; only the poisoning is.
+    let _ = handle.join();
+    assert!(cell.is_poisoned());
+
+    let cell = std::sync::Arc::try_unwrap(cell)
+        .ok()
+        .expect("poisoner thread has exited");
+    assert!(cell.is_poisoned());
+
+    // A poisoned lock must not abort the process, and the move must survive.
+    let mv = Move::new(Square::A7, Square::A8);
+    store_best_move(&cell, mv);
+    let recovered = take_best_move(cell).expect("leader's move is recoverable");
+    assert_eq!((recovered.from, recovered.to), (mv.from, mv.to));
+}
+
+fn has_move(board: &Board, from: Square, to: Square) -> bool {
+    let moves = generate_pseudo_legal_moves(board);
+    moves.moves[..moves.count]
+        .iter()
+        .any(|mv| mv.from == from && mv.to == to)
+}
+
+#[test]
+fn castling_requires_a_safe_path() {
+    let safe = board_fen("4k3/8/8/8/8/8/8/4K2R w K - 0 1");
+    assert!(has_move(&safe, Square::E1, Square::G1));
+
+    // In check: castling cannot be used to escape check.
+    let in_check = board_fen("4r2k/8/8/8/8/8/8/4K2R w K - 0 1");
+    assert!(!has_move(&in_check, Square::E1, Square::G1));
+
+    // Transit square attacked.
+    let through_check = board_fen("5r1k/8/8/8/8/8/8/4K2R w K - 0 1");
+    assert!(!has_move(&through_check, Square::E1, Square::G1));
+
+    // Destination square attacked.
+    let into_check = board_fen("6rk/8/8/8/8/8/8/4K2R w K - 0 1");
+    assert!(!has_move(&into_check, Square::E1, Square::G1));
+}
+
+#[test]
+fn attack_detection_does_not_wrap_around_board_files() {
+    // Raw index offsets used to cross the h→a boundary, so a pawn on a2
+    // "attacked" h4, a rook on h5 "attacked" a4, and a king on a3 "attacked"
+    // h4. Move generation had a file-wrap guard; attack detection did not.
+    let pawn = board_fen("7k/8/8/8/8/8/P7/7K w - - 0 1");
+    assert!(!is_square_attacked(&pawn, Square::H4, Color::White));
+    assert!(is_square_attacked(&pawn, Square::B3, Color::White));
+
+    let rook = board_fen("k7/8/8/7R/8/8/8/7K w - - 0 1");
+    assert!(!is_square_attacked(&rook, Square::A4, Color::White));
+    assert!(is_square_attacked(&rook, Square::H4, Color::White));
+
+    let king = board_fen("7k/8/8/8/8/K7/8/8 w - - 0 1");
+    assert!(!is_square_attacked(&king, Square::H4, Color::White));
+    assert!(is_square_attacked(&king, Square::B4, Color::White));
+}
+
+#[test]
+fn ep_square_on_back_rank_does_not_panic() {
+    // Used to underflow `ep_rank - 1` on a usize before the >7 guard, aborting
+    // the process in release. An ep square on rank 8 cannot be captured onto.
+    let board = board_fen("4k3/8/8/8/8/8/8/4K3 b - h8 0 1");
+    assert_eq!(board.en_passant_square, 7);
+    assert!(!ep_capture_possible(&board));
+
+    // The normal case must still work: black pawn on d4 can capture ep on e3.
+    let normal = board_fen("4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1");
+    assert!(ep_capture_possible(&normal));
+}
+
+#[test]
+fn checkmated_side_has_no_search_move() {
+    // The legality filter used `in_check(board)` after make_move flipped
+    // side_to_move, so it tested the opponent's king instead of the mover's.
+    // King-exposing moves were accepted and a checkmated side still returned
+    // a move (h1g1 in the reported repro).
+    let mated = "8/8/8/8/8/7k/6q1/7K w - - 0 1";
+    assert_eq!(best_move_single(mated, 2), None);
+}
+
+
+#[test]
+fn terminal_score_and_quiescence_legality() {
+    // Pseudo moves can exist while every one leaves the mover in check. The
+    // old filter accepted those moves and returned the incoming alpha instead
+    // of a mate score.
+    let mut checkmate = board_fen("8/8/8/8/8/7k/6q1/7K w - - 0 1");
+    let mut killers = [[Move::null(); 2]; MAX_PLY];
+    let (score, _) = search(&mut checkmate, 2, -30000, 30000, &mut killers, 0);
+    assert_eq!(score, -MATE_SCORE, "checkmate must score as a loss");
+
+    // Quiescence had the same inverted king test after make_move. A mated side
+    // must not find a reply through a king move that leaves its own king attacked.
+    let mut mated = board_fen("8/8/8/8/8/7k/6q1/7K w - - 0 1");
+    assert_eq!(
+        quiesce(&mut mated, -30000, 30000, 0, 0),
+        -MATE_SCORE,
+        "quiescence must return the mate score for a mated side"
+    );
+}
+
+
+#[test]
+fn quiescence_mate_score_uses_root_ply() {
+    // `search` calls quiesce at depth zero with the current root ply. A mate
+    // found there must be distance-from-root, not distance-from-horizon.
+    let mut mated = board_fen("8/8/8/8/8/7k/6q1/7K w - - 0 1");
+    let mut killers = [[Move::null(); 2]; MAX_PLY];
+    let (score, _) = search(&mut mated, 0, -30000, 30000, &mut killers, 3);
+    assert_eq!(score, -MATE_SCORE + 3);
+}
+
+
+#[test]
+fn quiescence_mate_score_advances_with_recursion() {
+    // A capture inside quiescence reaches the checkmate position, so the mate
+    // must be scored one ply farther from the root than the horizon.
+    let mut board = board_fen("8/8/8/8/8/7k/5qP1/7K b - - 0 1");
+    let mut killers = [[Move::null(); 2]; MAX_PLY];
+    let (score, _) = search(&mut board, 0, -30000, 30000, &mut killers, 3);
+    assert_eq!(score, MATE_SCORE - 4);
+}
+
+#[test]
+fn king_moves_do_not_wrap_across_files() {
+    // Raw king offsets let h1 generate a pseudo-move to a1. Corrected attack
+    // detection no longer filters that bogus move, so generation must reject it.
+    let board = board_fen("8/8/8/8/8/7k/6q1/7K w - - 0 1");
+    let moves = generate_pseudo_legal_moves(&board);
+    assert!(!moves.moves[..moves.count]
+        .iter()
+        .any(|mv| mv.from == Square::H1 && mv.to == Square::A1));
+}

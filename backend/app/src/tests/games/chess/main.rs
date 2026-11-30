@@ -372,6 +372,24 @@ fn parse_fen_rejects_malformed_input() {
 
 
 #[test]
+fn attack_detection_does_not_wrap_around_board_files() {
+    // Raw index offsets used to cross the h→a boundary, so a pawn on a2
+    // "attacked" h4, a rook on h5 "attacked" a4, and a king on a3 "attacked"
+    // h4. Move generation had a file-wrap guard; attack detection did not.
+    let pawn = board_fen("7k/8/8/8/8/8/P7/7K w - - 0 1");
+    assert!(!is_square_attacked(&pawn, Square::H4, Color::White));
+    assert!(is_square_attacked(&pawn, Square::B3, Color::White));
+
+    let rook = board_fen("k7/8/8/7R/8/8/8/7K w - - 0 1");
+    assert!(!is_square_attacked(&rook, Square::A4, Color::White));
+    assert!(is_square_attacked(&rook, Square::H4, Color::White));
+
+    let king = board_fen("7k/8/8/8/8/K7/8/8 w - - 0 1");
+    assert!(!is_square_attacked(&king, Square::H4, Color::White));
+    assert!(is_square_attacked(&king, Square::B4, Color::White));
+}
+
+#[test]
 fn ep_square_on_back_rank_does_not_panic() {
     // Used to underflow `ep_rank - 1` on a usize before the >7 guard, aborting
     // the process in release. An ep square on rank 8 cannot be captured onto.
@@ -435,4 +453,15 @@ fn quiescence_mate_score_advances_with_recursion() {
     let mut killers = [[Move::null(); 2]; MAX_PLY];
     let (score, _) = search(&mut board, 0, -30000, 30000, &mut killers, 3);
     assert_eq!(score, MATE_SCORE - 4);
+}
+
+#[test]
+fn king_moves_do_not_wrap_across_files() {
+    // Raw king offsets let h1 generate a pseudo-move to a1. Corrected attack
+    // detection no longer filters that bogus move, so generation must reject it.
+    let board = board_fen("8/8/8/8/8/7k/6q1/7K w - - 0 1");
+    let moves = generate_pseudo_legal_moves(&board);
+    assert!(!moves.moves[..moves.count]
+        .iter()
+        .any(|mv| mv.from == Square::H1 && mv.to == Square::A1));
 }

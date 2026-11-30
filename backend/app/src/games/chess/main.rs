@@ -689,6 +689,17 @@ fn gen_sliding(moves: &mut MoveList, board: &Board, square: Square, current_sign
     }
 }
 
+/// Castling is illegal if the king is currently in check, or if either the
+/// square it crosses or the square it lands on is attacked. Rights and empty
+/// squares alone were enough to generate the move before this check.
+fn castling_path_safe(board: &Board, king_square: Square, transit: Square, destination: Square) -> bool {
+    let by = board.side_to_move.opposite();
+    !is_square_attacked(board, king_square, by)
+        && !is_square_attacked(board, transit, by)
+        && !is_square_attacked(board, destination, by)
+}
+
+
 fn generate_pseudo_legal_moves(board: &Board) -> MoveList {
 
     let mut moves = MoveList::new();
@@ -882,6 +893,7 @@ fn generate_pseudo_legal_moves(board: &Board) -> MoveList {
                         && board.board[Square::G1.index()] == Piece::Empty
                         && board.board[Square::H1.index()] == Piece::WRook
                         && board.board[Square::E1.index()] == Piece::WKing
+                        && castling_path_safe(board, Square::E1, Square::F1, Square::G1)
                     {
 
                         moves.push(Move::new(Square::E1, Square::G1));
@@ -893,6 +905,7 @@ fn generate_pseudo_legal_moves(board: &Board) -> MoveList {
                         && board.board[Square::D1.index()] == Piece::Empty
                         && board.board[Square::A1.index()] == Piece::WRook
                         && board.board[Square::E1.index()] == Piece::WKing
+                        && castling_path_safe(board, Square::E1, Square::D1, Square::C1)
                     {
 
                         moves.push(Move::new(Square::E1, Square::C1));
@@ -904,6 +917,7 @@ fn generate_pseudo_legal_moves(board: &Board) -> MoveList {
                         && board.board[Square::G8.index()] == Piece::Empty
                         && board.board[Square::H8.index()] == Piece::BRook
                         && board.board[Square::E8.index()] == Piece::BKing
+                        && castling_path_safe(board, Square::E8, Square::F8, Square::G8)
                     {
 
                         moves.push(Move::new(Square::E8, Square::G8));
@@ -915,6 +929,7 @@ fn generate_pseudo_legal_moves(board: &Board) -> MoveList {
                         && board.board[Square::D8.index()] == Piece::Empty
                         && board.board[Square::A8.index()] == Piece::BRook
                         && board.board[Square::E8.index()] == Piece::BKing
+                        && castling_path_safe(board, Square::E8, Square::D8, Square::C8)
                     {
 
                         moves.push(Move::new(Square::E8, Square::C8));

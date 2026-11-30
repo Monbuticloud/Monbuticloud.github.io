@@ -81,7 +81,7 @@ fn depth_1_best_move() {
     let b = board_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
     // Search must return a legal white move
     let mut board = b.clone();
-    let mut killers = [[Move::null(); 2]; MAX_PLY];
+    let mut killers = [[Move::null(); 2]; MAX_SEARCH_PLY];
     let (_score, best) = search(&mut board, 1, -30000, 30000, &mut killers, 0);
     let piece = b.board[best.from.index()];
     assert!(piece.is_white(), "best move from {} ({}) not white (found {})", square_name(best.from), best.from, piece);
@@ -119,7 +119,7 @@ fn best_move_deep_search() {
     for depth in 1..=6 {
         let b = board_fen(fen);
         let mut local_board = b.clone();
-        let mut killers = [[Move::null(); 2]; MAX_PLY];
+        let mut killers = [[Move::null(); 2]; MAX_SEARCH_PLY];
         for d in 1..=depth {
             let (_score, mv) = search(&mut local_board, d, -30000, 30000, &mut killers, 0);
             let is_valid = mv.from != mv.to || mv.promotion != Piece::Empty;
@@ -174,7 +174,7 @@ fn search_restores_board() {
     validate_lists(&board);
 
     let mut b = board.clone();
-    let mut killers = [[Move::null(); 2]; MAX_PLY];
+    let mut killers = [[Move::null(); 2]; MAX_SEARCH_PLY];
     let (_score, _mv) = search(&mut b, 1, -30000, 30000, &mut killers, 0);
 
     // After search depth 1, board should be restored
@@ -202,7 +202,7 @@ fn search_depth3_restores_board() {
     validate_lists(&board);
 
     let mut b = board.clone();
-    let mut killers = [[Move::null(); 2]; MAX_PLY];
+    let mut killers = [[Move::null(); 2]; MAX_SEARCH_PLY];
     let (_score, _mv) = search(&mut b, 3, -30000, 30000, &mut killers, 0);
 
     assert_eq!(b.hash, hash_before, "hash changed after depth 3 search");
@@ -218,7 +218,7 @@ fn iterative_deepening_restores() {
     let board = board_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
     let hash_before = board.hash;
     let mut b = board.clone();
-    let mut killers = [[Move::null(); 2]; MAX_PLY];
+    let mut killers = [[Move::null(); 2]; MAX_SEARCH_PLY];
 
     for d in 1..=3 {
         let (_score, _mv) = search(&mut b, d, -30000, 30000, &mut killers, 0);
@@ -499,7 +499,7 @@ fn terminal_score_and_quiescence_legality() {
     // old filter accepted those moves and returned the incoming alpha instead
     // of a mate score.
     let mut checkmate = board_fen("8/8/8/8/8/7k/6q1/7K w - - 0 1");
-    let mut killers = [[Move::null(); 2]; MAX_PLY];
+    let mut killers = [[Move::null(); 2]; MAX_SEARCH_PLY];
     let (score, _) = search(&mut checkmate, 2, -30000, 30000, &mut killers, 0);
     assert_eq!(score, -MATE_SCORE, "checkmate must score as a loss");
 
@@ -519,7 +519,7 @@ fn quiescence_mate_score_uses_root_ply() {
     // `search` calls quiesce at depth zero with the current root ply. A mate
     // found there must be distance-from-root, not distance-from-horizon.
     let mut mated = board_fen("8/8/8/8/8/7k/6q1/7K w - - 0 1");
-    let mut killers = [[Move::null(); 2]; MAX_PLY];
+    let mut killers = [[Move::null(); 2]; MAX_SEARCH_PLY];
     let (score, _) = search(&mut mated, 0, -30000, 30000, &mut killers, 3);
     assert_eq!(score, -MATE_SCORE + 3);
 }
@@ -530,7 +530,7 @@ fn quiescence_mate_score_advances_with_recursion() {
     // A capture inside quiescence reaches the checkmate position, so the mate
     // must be scored one ply farther from the root than the horizon.
     let mut board = board_fen("8/8/8/8/8/7k/5qP1/7K b - - 0 1");
-    let mut killers = [[Move::null(); 2]; MAX_PLY];
+    let mut killers = [[Move::null(); 2]; MAX_SEARCH_PLY];
     let (score, _) = search(&mut board, 0, -30000, 30000, &mut killers, 3);
     assert_eq!(score, MATE_SCORE - 4);
 }
@@ -544,4 +544,22 @@ fn king_moves_do_not_wrap_across_files() {
     assert!(!moves.moves[..moves.count]
         .iter()
         .any(|mv| mv.from == Square::H1 && mv.to == Square::A1));
+}
+
+#[test]
+fn killer_table_spans_search_ply_limit() {
+    // `search` reads `killers[ply]`; the table must cover every ply the hard
+    // cap allows, not just the depth reachable through the HTTP API today.
+    let mut board = board_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+    let mut killers = new_killer_table();
+    assert_eq!(killers.len(), MAX_SEARCH_PLY);
+    let (score, _) = search(
+        &mut board,
+        1,
+        -30000,
+        30000,
+        &mut killers,
+        MAX_SEARCH_PLY - 1,
+    );
+    assert!(score > -MATE_BOUND && score < MATE_BOUND);
 }

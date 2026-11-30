@@ -2446,9 +2446,13 @@ fn move_stays_on_pin(mv: &Move, pin_dir: i8) -> bool {
 // Search (Negamax with alpha-beta + TT + killers + LMR)
 // -----------------------------------------------------------------------------
 
-const MAX_PLY: usize = 64;
-
 const MAX_SEARCH_PLY: usize = 128; // Hard cap against stack overflow
+
+type KillerTable = [[Move; 2]; MAX_SEARCH_PLY];
+
+fn new_killer_table() -> KillerTable {
+    [[Move::null(); 2]; MAX_SEARCH_PLY]
+}
 
 /// Mate scores are encoded as distance-from-root: `±(MATE_SCORE - ply)`.
 /// The side to move that is checkmated gets `-(MATE_SCORE - ply)`; being
@@ -2460,7 +2464,7 @@ const MATE_SCORE: i32 = 20000;
 /// stored) representations (CR-008). Safely above any real eval (~13k max).
 const MATE_BOUND: i32 = MATE_SCORE - MAX_SEARCH_PLY as i32;
 
-fn search(board: &mut Board, depth: usize, mut alpha: i32, beta: i32, killers: &mut [[Move; 2]], ply: usize) -> (i32, Move) {
+fn search(board: &mut Board, depth: usize, mut alpha: i32, beta: i32, killers: &mut KillerTable, ply: usize) -> (i32, Move) {
 
     validate_piece_lists!(board, "search(depth={},ply={})", depth, ply);
 
@@ -2801,7 +2805,7 @@ fn iterative_deepen(
     mut on_depth: impl FnMut(usize, i32, Move) -> bool,
 ) -> Move {
     let mut local_board = board.clone();
-    let mut killers = [[Move::null(); 2]; MAX_PLY];
+    let mut killers = new_killer_table();
     let mut best = Move::null();
 
     for current_depth in 1..=max_depth {

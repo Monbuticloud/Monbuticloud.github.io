@@ -117,7 +117,7 @@ Monorepo for Monbuticloud's personal portfolio site and projects.
 4. **The image binary is `/server`, not `/backend`** — `/backend/app/crates/falcon-wasm/pkg/` is a real directory in the image, so a file at `/backend` would collide.
 5. **Backend**: `docker compose up --build` from `backend/`. Depends on Docker Desktop, `docker login dhi.io` (free, for the hardened Postgres image), `wasm-bindgen` + `wasm-opt` for falcon-wasm.
 6. **Frontend**: `npm ci` in `frontend/`. `frontend/static/dist/` is generated and gitignored.
-7. **Pages**: `github-pages/index.html` is the only tracked Pages file. CI uploads that directory, nothing else.
+7. **Pages**: `github-pages/index.html` is the only tracked Pages file. CI uploads that directory, nothing else, and only when `github-pages/` or `static.yml` changes.
 8. **`backend/.env` is the only env file Compose reads.** It reads `.env` from the Compose project directory; it does not read `backend/app/.env`, and the compose file has no `env_file` entry. `AUTH_HMAC_SECRET` is required and the server panics without it.
 9. **Auth**: FALCON (FN-DSA-1024) signatures verified server-side via `falcon-rs`; registration restricted to 1024-param pub keys. Private key generated client-side, never uploaded. HMAC stateless sessions with nonce_counter revocation.
 10. **Chess**: Depth 1–15; depth 13–15 require a Bearer session with CAP_DEEP_SEARCH (enforced server-side). Lazy SMP via `rayon::scope`. Semaphore backpressure → 503.

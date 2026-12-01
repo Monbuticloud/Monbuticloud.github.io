@@ -38,10 +38,10 @@ CREATE SCHEMA IF NOT EXISTS auth;
 --                              "hmac_token":"...", "falcon_sig":"<base64>" }
 --     Server: verify HMAC → verify FALCON sig(nonce) against pub_key
 --             → build session_token
---             ← { session_token, max_depth, expires_at }
+--             ← { session_token, capabilities, expires_at }
 --
 --   3. USE  (no FALCON — just parse token + quick DB counter check)
---     Any route: include ?session_token=... in request
+--     Any route: send Authorization: Bearer <session_token>
 --     Server: parse key_id from token → SELECT nonce_counter
 --             → recompute HMAC → reject if stale → process
 --
@@ -59,7 +59,7 @@ CREATE SCHEMA IF NOT EXISTS auth;
 -- DB READS PER REQUEST
 --
 --   Challenge:  0 (pure HMAC)
---   Authorize:  1 (SELECT pub_key, nonce_counter, max_depth)
+--   Authorize:  1 (SELECT pub_key, capabilities, nonce_counter)
 --   Use:        1 (SELECT nonce_counter)
 --   Logout all: 1 (UPDATE nonce_counter)
 --

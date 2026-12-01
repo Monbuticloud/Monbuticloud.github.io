@@ -153,8 +153,8 @@ The session token is lightweight: the server only needs the `key_id` (plaintext)
 ### 5. Use
 
 ```
-GET /api/chess/completions?fen=...&session_token=6c6170746f70...
-Authorization: Bearer <session_token>  (alternative)
+GET /api/chess/completions?fen=...
+Authorization: Bearer <session_token>
 ```
 
 Server:
@@ -165,7 +165,7 @@ Server:
 3. Recompute HMAC("session" || key_id || salt || nonce_counter || expiry)
    → Compare (timing-safe)
    → Fail if mismatch (revoked, expired, or forged)
-4. Check capabilities ≥ required level
+4. Check `capabilities & CAP_DEEP_SEARCH` (bitmask)
 5. Process request
 ```
 

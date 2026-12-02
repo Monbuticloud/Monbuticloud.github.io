@@ -162,6 +162,8 @@ const STATIC_ROUTES: &[(&str, &str)] = &[
     ("/projects.css", "frontend/static/projects.css"),
     ("/common.js", "frontend/static/common.js"),
     ("/common.css", "frontend/static/common.css"),
+    // Loaded synchronously in <head> so the theme is applied before first paint.
+    ("/theme.js", "frontend/static/theme.js"),
     // FE-005: index page is a composition root; its ES modules live under
     // `static/pages/index/` and are served individually.
     ("/pages/index/index.js", "frontend/static/pages/index/index.js"),

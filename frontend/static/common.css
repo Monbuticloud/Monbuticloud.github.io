@@ -146,11 +146,81 @@
     transition: background-color 0.3s ease;
   }
 
-  html[data-theme-mode="Dark"] {
-    --body-text: var(--frosted-mint-100);
-    --body-bg: #1a1a2e;
-    --hover-brightness: 1.15;
-    --active-brightness: 1.3;
+}
+
+/* ───────── Dark theme ─────────
+ *
+ * Unlayered on purpose. The palette in `:root` above is unlayered too, and an
+ * unlayered declaration beats every layered one regardless of specificity — so
+ * a dark override inside `@layer base` would lose to `:root` and change
+ * nothing. Here `html[data-theme-mode="Dark"]` (0,1,1) outranks `:root`
+ * (0,1,0), and it also outranks the `--color-*` mirrors Tailwind emits into
+ * `@layer theme`.
+ *
+ * Only the vars whose role flips are overridden. `--frosted-mint-600/700/900`
+ * are deliberately left alone: they back the nav and badge drop shadows and the
+ * `.skill-badge.beginner` surface, which stay light in both themes. The other
+ * two scales that carry ink-on-chip meaning — `--wine-plum-500` behind `.pl`
+ * and the nav border, `--berry-blush-500` behind `.skill-badge.advanced` — do
+ * flip, so the rules below re-pin their labels. */
+html[data-theme-mode="Dark"] {
+  color-scheme: dark;
+
+  --frosted-mint-500: #1a1a2e;
+  --semi-frosted-mint-500: rgba(237, 249, 240, 0.08);
+
+  --wine-plum-500: #e8dfe1;
+  --rosy-taupe-600: #a99ba0;
+  --rosy-taupe-700: #b9a9ae;
+  --berry-blush-500: #d98ab8;
+
+  --body-text: var(--wine-plum-500);
+  --body-bg: var(--frosted-mint-500);
+  --hover-brightness: 1.15;
+  --active-brightness: 1.3;
+
+  --color-frosted-mint-500: #1a1a2e;
+  --color-wine-plum-500: #e8dfe1;
+  --color-rosy-taupe-700: #b9a9ae;
+  --color-berry-blush-500: #d98ab8;
+
+  /* Chips and pills that carry a fixed ink in light mode. The scales behind
+   * them are overridden above, so each needs its label flipped or its surface
+   * pinned. */
+  .skill-badge.advanced {
+    /* `--badge-color` is declared on the badge itself in style.css, so an
+     * inherited value would lose; it has to be re-declared here. Berry blush
+     * lightens above, so the white label needs flipping. */
+    --badge-color: var(--wine-plum-900);
+  }
+
+  nav div:hover a,
+  nav div:hover button {
+    /* Nav chips turn lime on hover; `--wine-plum-900` is left at its light-mode
+     * value for exactly this. */
+    color: var(--wine-plum-900);
+  }
+
+  /* The powerline path pill sits inside the terminal and is inked white. */
+  .pl {
+    background: #2b2b3d;
+  }
+
+  /* The hero sits on a canvas that is bright in both themes, so its heading
+   * stays dark; following `--body-text` here would wash it out. */
+  #name-section h1 {
+    color: #69353f;
+  }
+
+  /* `#151525` against the `#1a1a2e` page is too close to read as a panel. */
+  .terminal-panel {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  }
+
+  /* Both darken the surface in light mode, which is invisible on a dark one. */
+  #grid-container,
+  .comfort-bar {
+    background: rgba(255, 255, 255, 0.08);
   }
 }
 
@@ -346,7 +416,8 @@ nav {
         -6px 6px 0 var(--frosted-mint-900);
     }
 
-    a {
+    a,
+    button {
       text-decoration: none;
       color: var(--body-text);
       font-size: 1.2em;
@@ -360,6 +431,16 @@ nav {
         width: 0.9em;
         height: 0.9em;
       }
+    }
+
+    /* The theme toggle is a button so it is keyboard-operable; strip the UA
+     * chrome so it reads as the same chip as the links beside it. */
+    button {
+      border: 0;
+      background: none;
+      font-family: inherit;
+      line-height: inherit;
+      cursor: pointer;
     }
   }
 }

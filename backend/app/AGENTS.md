@@ -35,7 +35,7 @@ Repo-root files that apply here: `.cargo/config.toml` (platform linker flags) an
 3. **Depth 1–15** — Invalid depth returns 400. Depth 13–15 require a valid FALCON session with CAP_DEEP_SEARCH (enforced server-side).
 4. **Stateless sessions** — HMAC token with `nonce_counter`. No session table. Challenge nonces are single-use (replay-protected); `logout-all` requires a valid session token.
 5. **Lazy SMP** — `rayon::scope` with `CHESS_POOL` (dedicated Rayon pool, 256KB stacks).
-6. **Semaphore backpressure** — `CHESS_SEMAPHORE`, `try_acquire` → 503 immediately.
+6. **Semaphore backpressure** — `CHESS_SEMAPHORE`, `try_acquire` → 503 immediately. The permit is held for the whole search: `spawn_blocking` is not cancellable, so the handler's 60s `tokio::time::timeout` drops the `JoinHandle` while the search runs to completion. nginx rate-limits `/api/games/chess/completions` to 20 req/min per IP, burst 10 (429), which bounds how fast abandoned searches are replaced.
 7. **Auth** — FALCON pub key is public by definition. Registration is open but refuses to overwrite an existing `key_id` (409); nginx rate-limits `/api/auth/keys` to 5 req/min per IP (429). Private key never touches the server.
 8. **Diesel** — Type-safe queries, `table!` macro, no raw SQL for auth.
 9. **`STATIC_ROUTES` is the only page route table.** Each entry is `(URL path, CWD-relative file)`. Paths are `frontend/static/...` and `backend/app/crates/falcon-wasm/pkg/...`, which are exactly the paths the image ships them at (CWD `/`). Add a page or module and it needs an entry here.

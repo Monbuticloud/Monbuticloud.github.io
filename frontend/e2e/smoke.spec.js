@@ -151,3 +151,83 @@ test.describe("auth", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe("theme", () => {
+  // Pin the OS preference so the default is deterministic. Playwright already
+  // defaults to light; saying so keeps the assertion below honest.
+  test.use({ colorScheme: "light" });
+
+  const PAGES = ["/index.html", "/contact.html", "/projects.html"];
+
+  test("every page carries an operable toggle", async ({ page }) => {
+    const errors = trackPageErrors(page);
+
+    for (const path of PAGES) {
+      await page.goto(path);
+
+      const toggle = page.locator("[data-theme-toggle]");
+      await expect(toggle).toBeVisible();
+      // The accessible name is the action, not the current state.
+      await expect(toggle).toHaveAttribute("aria-label", /Switch to (dark|light) theme/);
+    }
+
+    expect(errors).toEqual([]);
+  });
+
+  test("toggling flips the mode, the icon and the label", async ({ page }) => {
+    await page.goto("/contact.html");
+
+    const toggle = page.locator("[data-theme-toggle]");
+    const html = page.locator("html");
+
+    await expect(html).toHaveAttribute("data-theme-mode", "Light");
+    await expect(toggle).toContainText("Light");
+    await expect(toggle).toHaveAttribute("aria-label", "Switch to dark theme");
+
+    await toggle.click();
+
+    await expect(html).toHaveAttribute("data-theme-mode", "Dark");
+    await expect(toggle).toContainText("Dark");
+    await expect(toggle).toHaveAttribute("aria-label", "Switch to light theme");
+  });
+
+  test("the choice survives a navigation to another page", async ({ page }) => {
+    await page.goto("/index.html");
+    await page.locator("[data-theme-toggle]").click();
+
+    // theme.js runs in <head>, so the attribute is already correct on arrival
+    // rather than being corrected by common.js afterwards.
+    await page.goto("/projects.html");
+    await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "Dark");
+    await expect(page.locator("[data-theme-toggle]")).toContainText("Dark");
+  });
+
+  test("the dark palette actually reaches the page", async ({ page }) => {
+    await page.goto("/contact.html");
+
+    const background = () =>
+      page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+
+    const light = await background();
+    await page.locator("[data-theme-toggle]").click();
+
+    // `body` transitions background-color over 0.3s, so the first read after the
+    // click is an interpolated value. Polling is what makes this assertion about
+    // the palette rather than about timing. Asserting the two differ is the part
+    // that catches this issue's failure mode: the attribute flips but nothing
+    // reads it, leaving the page identical.
+    await expect.poll(background, { timeout: 5_000 }).not.toBe(light);
+    await expect.poll(background, { timeout: 5_000 }).toBe("rgb(26, 26, 46)");
+  });
+});
+
+test.describe("theme: dark OS preference", () => {
+  test.use({ colorScheme: "dark" });
+
+  test("is the default with no stored choice", async ({ page }) => {
+    await page.goto("/index.html");
+
+    await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "Dark");
+    await expect(page.locator("[data-theme-toggle]")).toContainText("Dark");
+  });
+});

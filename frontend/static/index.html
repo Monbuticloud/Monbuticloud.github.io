@@ -50,6 +50,8 @@
     <!-- Favicon -->
     <link rel="icon" type="image/svg+xml" href="/static/assets/favicon.svg" />
     <link rel="alternate icon" href="/static/assets/favicon.svg" />
+    <!-- Theme: applied before first paint so a dark-mode visitor sees no flash -->
+    <script src="theme.js"></script>
 
     <link rel="stylesheet" href="tailwind.css" />
     <link rel="stylesheet" href="common.css" />
@@ -92,6 +94,12 @@
           <a href="contact.html"
             ><svg class="fa-icon" aria-hidden="true"><use href="/static/assets/icons.svg#envelope"/></svg> Contact</a
           >
+        </div>
+        <div>
+          <button type="button" data-theme-toggle>
+            <svg class="fa-icon" aria-hidden="true"><use href="/static/assets/icons.svg#sun"/></svg>
+            <span data-theme-text>Light</span>
+          </button>
         </div>
       </nav>
     </header>

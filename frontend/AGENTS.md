@@ -15,7 +15,8 @@ The portfolio site: three server-rendered pages plus an offline auth tool, their
 |------|-------|-------|
 | `static/*.html` | Pages | `index.html`, `contact.html`, `projects.html`, `auth.html` (auth tool, served as `/auth-tool.html` and `/auth-tool`) |
 | `static/*.css` | Styles | Author CSS — `style.css`, `common.css`, `contact.css`, `projects.css`. Nested, unflattened input |
-| `static/common.js` | Scripts | Shared bootstrapping |
+| `static/common.js` | Scripts | Shared bootstrapping: `isDarkMode`, the theme toggle wiring, the `.tilt` handler |
+| `static/theme.js` | Scripts | Theme bootstrap. Loaded synchronously in `<head>` so `data-theme-mode` is set before first paint |
 | `static/pages/index/` | Scripts | Index composition root: `index.js`, `rainbow.js`, `terminal/*`, `grid/canvas.js` (ES modules) |
 | `static/auth/` | Scripts | Auth tool ES modules — `main.js` (composition root), `api.js`, `falcon.js`, `keygen.js`, `session.js`, `state.js`, `dom.js`, `base64.js`, `api-panel.js` |
 | `static/assets/` | Assets | `favicon.svg`, `icons.svg`, `Chess-Pieces.svg`, `images/` |
@@ -39,6 +40,8 @@ The portfolio site: three server-rendered pages plus an offline auth tool, their
 5. **ES modules are served individually**, not bundled. Each one needs a `STATIC_ROUTES` entry in `../backend/app/src/main.rs`; a new module without a route 404s in production while working in the e2e harness.
 6. **Tailwind preflight is excluded**, so the hand-rolled CSS is not reset. Do not enable it.
 7. **The e2e harness mirrors production, not the filesystem.** `e2e/serve.mjs` reproduces the dist-preference logic deliberately; a page that passes here should pass in the image.
+8. **`theme.js` is the only blocking script, and it must stay that way.** It reads the saved `theme-mode` from `localStorage`, falls back to `prefers-color-scheme`, and sets `data-theme-mode` on `<html>`. `common.js` loads `defer`red at the end of `<body>`, so moving the bootstrap there reintroduces a flash of the light palette. `auth.html` deliberately loads neither: it is a standalone dark-only tool that must work as an offline `.mhtml` snapshot, which cannot fetch an external script.
+9. **The dark palette is unlayered, and it has to be.** `common.css`'s `:root` palette is unlayered, and an unlayered declaration beats every layered one regardless of specificity, so a `html[data-theme-mode="Dark"]` override inside `@layer base` loses to `:root` and changes nothing. Keep the dark block out of every layer. It also has to override the `--color-*` mirrors, not just the author-CSS names, because markup utilities like `text-wine-plum-500` compile to `var(--color-wine-plum-500)`.
 
 ## Work Guidance
 
@@ -56,7 +59,7 @@ The portfolio site: three server-rendered pages plus an offline auth tool, their
 - `npm run lint:css` — stylelint correctness + nesting depth
 - `npm run lint:html` — HTMLHint over `static/*.html`
 - `npm run lint` — both linters
-- `npm run test:e2e` — Playwright smoke: every page loads without an uncaught exception, the terminal answers `help`, `echo` keeps markup inert, the auth modules boot
+- `npm run test:e2e` — Playwright smoke: every page loads without an uncaught exception, the terminal answers `help`, `echo` keeps markup inert, the auth modules boot, and the theme toggle flips `data-theme-mode`, persists across a navigation, and actually changes the rendered background
 - CI mirrors these in `../.github/workflows/css-lint.yml` and `../.github/workflows/frontend-verify.yml`
 
 ## Child DOX Index

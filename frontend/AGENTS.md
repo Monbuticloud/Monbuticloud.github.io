@@ -7,7 +7,7 @@
 
 The portfolio site: three server-rendered pages plus an offline auth tool, their CSS and ES modules, and the Node toolchain that compiles, lints, and smoke-tests them.
 
-`frontend/static/` is the web root the Rust server serves. `github-pages/` is a separate placeholder and is **not** this site — do not confuse them.
+`frontend/static/` is the web root the Rust server serves. `github-pages/` separately deploys instructions for backend + frontend; it is **not** this site.
 
 ## Ownership
 

@@ -77,8 +77,8 @@ Default section order:
 ## User Preferences
 
 - Monbuticloud's personal monorepo: portfolio site + chess engine backend
-- Four top-level trees, one purpose each: `backend/` (the stack), `frontend/` (the real site), `github-pages/` (the placeholder deployed to Pages), `docs/` (durable documentation)
-- `frontend/static/` is what the Rust server serves; `github-pages/` is a stub, never the real site
+- Four top-level trees, one purpose each: `backend/` (the stack), `frontend/` (the real site), `github-pages/` (deployed instructions for backend + frontend deployment), `docs/` (durable documentation)
+- `frontend/static/` is what the Rust server serves; `github-pages/` deploys instructions for backend + frontend, never replaces the real site
 - Backend runs via docker-compose locally (Nginx + Rust + Postgres + PgDog)
 - Lazy SMP chess engine uses `rayon::scope`, lock-free transposition table
 - Auth: FALCON (FN-DSA FIPS 206) post-quantum signatures + HMAC challenge-response
@@ -95,7 +95,7 @@ Monorepo for Monbuticloud's personal portfolio site and projects.
 |------|------------|
 | `backend/` | The stack: Rust app under `app/`, Postgres config, the reverse proxy, and the `Dockerfile` / `docker-compose.yml` / `docker-bake.hcl` entry points |
 | `frontend/` | The real site — server-rendered pages, CSS, ES modules, assets — plus the Node toolchain that builds, lints, and smoke-tests them |
-| `github-pages/` | The GitHub Pages placeholder. Deployed by CI; **not** the real site |
+| `github-pages/` | Deployed instructions for backend + frontend deployment. Deployed by CI; **not** the real site |
 | `docs/` | Auth protocol spec, design specs, implementation plans, debugging runbooks |
 
 ## Ownership
@@ -105,7 +105,7 @@ Monorepo for Monbuticloud's personal portfolio site and projects.
 | `backend/` | Stack | Compose/bake/build entry points, Postgres + PgDog config, reverse proxy |
 | `backend/app/` | Rust server | HTTP routes, chess engine, DB, auth, FALCON WASM crate, Rust-level tooling |
 | `frontend/` | Frontend | Pages, CSS, ES modules, assets, Tailwind/PostCSS/stylelint/HTMLHint/Playwright |
-| `github-pages/` | CI/CD | The Pages placeholder and its deploy workflow |
+| `github-pages/` | CI/CD | Deployed backend + frontend instructions and their deploy workflow |
 | `docs/` | Docs | Auth protocol spec, design specs, implementation plans, debugging runbooks |
 | `.github/workflows/` | CI/CD | CSS lint, frontend verification (HTMLHint + Playwright), Rust checks, Pages deploy |
 
@@ -158,4 +158,4 @@ CI runs `cargo check --all-targets`, `cargo test`, `cargo clippy --all-targets`,
 | `backend/app/AGENTS.md` | Rust server: routes, DB, chess engine, auth, FALCON WASM crate |
 | `frontend/AGENTS.md` | Pages, CSS cascade contract, Tailwind/PostCSS/stylelint/HTMLHint/Playwright |
 
-`github-pages/` has no child doc: it is one placeholder file with no contracts of its own. `docs/` has no child doc: it is a documentation tree, and the docs themselves are the material.
+`github-pages/` has no child doc: it is one deployed instructions page with no contracts of its own. `docs/` has no child doc: it is a documentation tree, and the docs themselves are the material.

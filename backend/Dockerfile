@@ -37,17 +37,17 @@ RUN npm run build:css && \
     ls -lh ./static/dist/
 
 # Build stage
-FROM rust:alpine AS builder
+FROM rust:bookworm AS builder
 
-# Install build deps: UPX (compressor), postgresql-dev (static libpq for diesel)
-RUN apk add --no-cache upx postgresql-dev
+# Install build deps: libpq-dev (static libpq for diesel)
+RUN apt-get update && apt-get install -y --no-install-recommends libpq-dev
 
 # Detect native architecture
 RUN ARCH=$(uname -m) && \
     case "$ARCH" in \
-        x86_64)  TARGET="x86_64-unknown-linux-musl" ;; \
-        aarch64) TARGET="aarch64-unknown-linux-musl" ;; \
-        armv7l)  TARGET="armv7-unknown-linux-musleabihf" ;; \
+        x86_64)  TARGET="x86_64-unknown-linux-gnu" ;; \
+        aarch64) TARGET="aarch64-unknown-linux-gnu" ;; \
+        armv7l)  TARGET="armv7-unknown-linux-gnueabihf" ;; \
         *)       echo "unsupported arch: $ARCH" && exit 1 ;; \
     esac && \
     rustup target add "$TARGET" && \
@@ -87,7 +87,8 @@ COPY backend/app/src/games/chess/filtered.bin /frontend/static/filtered.bin
 COPY --from=css-builder /build/static/dist /frontend/static/dist
 
 # ── Minify static assets (builder stage only — zero impact on final image) ──
-RUN apk add --no-cache nodejs npm && \
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends nodejs npm && \
     npm install -g html-minifier-terser uglify-js csso-cli svgo && \
     for f in /frontend/static/*.html; do \
         html-minifier-terser --collapse-whitespace --remove-comments \
@@ -102,28 +103,35 @@ RUN apk add --no-cache nodejs npm && \
     for f in /frontend/static/assets/*.svg; do \
         svgo --quiet --precision 2 -i "$f" -o "$f" 2>/dev/null || true; \
     done && \
-    apk del nodejs npm && \
+    apt-get purge -y nodejs npm && \
+    apt-get autoremove -y && \
     rm -rf /root/.npm /root/.cache /usr/lib/node_modules
 
 RUN TARGET=$(cat /target.txt) && \
     rm -f "target/$TARGET/release/backend" && \
     rm -rf "target/$TARGET/release/.fingerprint/backend-"* && \
-    cargo build --release --target "$TARGET" && \
-    cp "target/$TARGET/release/backend" /server && \
-    upx --best --lzma /server
+    CFG="CARGO_TARGET_$(echo "$TARGET" | tr '[:lower:]-' '[:upper:]_')_RUSTFLAGS=-C target-feature=+crt-static" && \
+    env "$CFG" cargo build --release --target "$TARGET" && \
+    cp "target/$TARGET/release/backend" /server
+
+# UPX pack stage (Alpine ships a native UPX binary on supported arches)
+FROM alpine AS upx-builder
+RUN apk add --no-cache upx
+COPY --from=builder /server /server
+RUN upx --best --lzma /server
 
 # ── Final run stage (completely empty) ──
 FROM scratch AS runner
 
 # Copy the fully static binary. Named /server, not /backend: /backend/app/... holds
 # the CWD-relative paths STATIC_ROUTES resolves at runtime.
-COPY --from=builder /server /server
+COPY --from=upx-builder /server /server
 COPY --from=builder /frontend /frontend
 # FALCON WASM (auth tool) — keep the pkg path in sync with STATIC_ROUTES.
 COPY --from=builder /backend/app/crates/falcon-wasm/pkg /backend/app/crates/falcon-wasm/pkg
 
 # Add CA certificates here if your app makes outbound HTTPS/TLS calls:
-# RUN apk add --no-cache ca-certificates && cp /etc/ssl/certs/ca-certificates.crt /
+# COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 
 EXPOSE 8000
 CMD ["/server"]

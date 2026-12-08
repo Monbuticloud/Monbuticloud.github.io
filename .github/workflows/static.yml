@@ -2,7 +2,7 @@
 name: Deploy static content to Pages
 
 on:
-  # Runs on pushes to main that affect the Pages placeholder or this workflow
+  # Runs on pushes to main that affect the Pages instructions or this workflow
   push:
     branches: ["main"]
     paths:
@@ -39,7 +39,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
-          # Upload ./github-pages (placeholder only; the real site is served by the backend)
+          # Upload ./github-pages (deployed backend + frontend instructions; real site is served by backend)
           path: './github-pages'
       - name: Deploy to GitHub Pages
         id: deployment

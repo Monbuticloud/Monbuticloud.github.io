@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex">
-  <title>Homepage — Frontend Placeholder</title>
+  <title>Homepage: Deploy Backend + Frontend</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
@@ -60,26 +60,37 @@
 </head>
 <body>
   <main>
-    <h1>🚧 <span>Placeholder</span></h1>
+    <h1>Deploy backend + frontend</h1>
     <div class="notice">
-      <strong>Heads up:</strong> this <code class="inline">github-pages/</code> folder is <strong>not</strong> the real frontend.
-      The actual site lives in <code class="inline">frontend/static/</code> and is served locally via Nginx + Rust (<code class="inline">docker compose up --build</code> from <code class="inline">backend/</code>).
-      This directory exists only as the GitHub Pages placeholder.
+      <strong>Repo layout:</strong> <code class="inline">frontend/</code> is the real portfolio site and frontend toolchain.
+      <code class="inline">backend/</code> is the backend: it builds frontend assets, serves them, and provides API + chess routes.
+      <code class="inline">github-pages/</code> only deploys this instructions page.
     </div>
-    <p>
-      Live site &rarr; <a href="https://monbuticloud.github.io/">monbuticloud.github.io</a> &mdash;
-      source of truth is <code class="inline">frontend/static/</code>.
-    </p>
-    <p>
-      This is a placeholder. The real frontend lives in <code class="inline">frontend/static</code> and is
-      served by the backend, so it needs the API running. Use the stack below
-      to view it.
-    </p>
-    <code><span class="comment"># clone &amp; run</span>
-<span class="prompt">$</span> git clone https://github.com/Monbuticloud/Monbuticloud.github.io
-<span class="prompt">$</span> cd Monbuticloud.github.io/backend
-<span class="prompt">$</span> docker compose up --build
-<span class="comment"># → https://localhost</span></code>
+
+    <h2>1. Prepare the repository</h2>
+    <p>Clone the repository and authenticate Docker against the hardened Postgres image registry.</p>
+    <code><span class="prompt">$</span> git clone https://github.com/Monbuticloud/Monbuticloud.github.io
+<span class="prompt">$</span> cd Monbuticloud.github.io
+<span class="prompt">$</span> docker login dhi.io</code>
+
+    <h2>2. Configure backend</h2>
+    <p>Create <code class="inline">backend/.env</code> from <code class="inline">backend/.env.example</code>. Replace <code class="inline">changeme</code> in <code class="inline">AUTH_HMAC_SECRET</code> with a secure generated value. A value can be generated with <code class="inline">openssl rand -base64 32</code>.</p>
+    <code><span class="prompt">$</span> cd backend
+<span class="prompt">$</span> cp .env.example .env</code>
+    <p>Generate local Nginx certificates. A self-signed certificate is sufficient for local deployment; replace it with trusted certificates for a public deployment.</p>
+    <code><span class="prompt">$</span> mkdir -p nginx/certs
+<span class="prompt">$</span> openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+    -keyout nginx/certs/selfsigned.key \
+    -out nginx/certs/selfsigned.crt \
+    -subj "/CN=localhost"</code>
+
+    <h2>3. Build + run backend + frontend</h2>
+    <p>Frontend source lives in <code class="inline">frontend/</code>. The backend Docker build compiles frontend CSS, copies frontend pages, scripts, and assets, and serves them with backend routes. No separate frontend server or npm command is needed.</p>
+    <code><span class="prompt">$</span> docker compose up --build
+<span class="comment"># Open https://localhost</span></code>
+    <p>The stack starts Nginx, Rust, Postgres, and PgDog. Frontend assets and backend APIs share the same site origin. A browser warning about a self-signed certificate is expected for local certificates.</p>
+
+    <p><a href="https://github.com/Monbuticloud/Monbuticloud.github.io">Source repository</a></p>
   </main>
 </body>
 </html>
